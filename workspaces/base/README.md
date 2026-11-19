@@ -1,0 +1,81 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+               ░██                            ░██
+                                              ░██
+░█████████████ ░██ ░████████░██░████░██████░████████░███████
+░██   ░██   ░██░██░██    ░██░███         ░██  ░██  ░██    ░██
+░██   ░██   ░██░██░██    ░██░██     ░███████  ░██  ░█████████
+░██   ░██   ░██░██░██   ░███░██    ░██   ░██  ░██  ░██
+░██   ░██   ░██░██ ░█████░██░██     ░█████░██  ░████░███████
+                         ░██
+                   ░███████
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 database
+🟩 migration
+🟩 seed
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/migrate
+
+The shared engine of the migrations (versioned schema changes) and seeds (starting data of an
+environment) of the Leyyo data source areas, in Flyway's model: forward only, each step once,
+recorded in a history on its data source. An area package gives what is its own: how it lists its
+connections, how it locks one and keeps the history there, how a step runs, and the extension of
+its files.
+
+| Area     | Package                   | Steps                       | Lock                    |
+| -------- | ------------------------- | --------------------------- | ----------------------- |
+| sql      | `@leyyo/sql-migrate`      | `.sql` files and TypeScript | the database's own lock |
+| document | `@leyyo/document-migrate` | TypeScript                  | a lease document        |
+
+## What the engine does
+
+- **Order.** File steps (`migrations/{tech}/{connection}/V001__name.{ext}`,
+  `seeds/{tech}/{connection}/{environment}/S001__name.{ext}` in the application's assets) and steps
+  in code of a connection run in one order by version; a version given twice is a developer error
+  (`leyyo.migrate.duplicate-version`).
+- **History.** A step applied is never run again. A file changed after it ran is a developer error
+  and nothing runs (`leyyo.migrate.changed-checksum`, SHA-256 with line ends read as `\n`); a step
+  in the history that no longer exists is a warning.
+- **Selection.** `--<tech> [name]`, repeated, picks connections (`main` without a name); without
+  arguments every attached connection that has steps runs.
+- **Tasks.** `migrateRunner.defineTasks(area)` defines `<area>.migrate` and `<area>.seed`
+  (`leyyo run sql.migrate`, `leyyo migrate document`); seeds are those of `DEPLOY_ENV`.
+- **Start.** Each area has its own `*_MIGRATE_ON_START` and `*_SEED_ON_START`; the seed hosts take
+  `migrateHooks.seedHook(...)`, so they run after every other bootstrap hook but each other.
+
+## For an area
+
+```ts
+import { createStepBooks, migrateRunner, type MigrateArea } from '@leyyo/migrate';
+
+const books = createStepBooks<DocumentBase>('document');
+export const documentMigrations = books.migrations;
+export const documentSeeds = books.seeds;
+
+export const documentArea: MigrateArea<DocumentBase, DocumentBase> = {
+  area: 'document',
+  migrations: documentMigrations,
+  seeds: documentSeeds,
+  connections: () => documents.list(),
+  target: (store) => new DocumentMigrateTarget(store),
+};
+
+migrateRunner.defineTasks(documentArea);
+```
+
+A target (`MigrateTarget`) holds the lock of its source while the engine works, reads the history
+and applies a step (in a transaction where the store has one). A store without a lock of its own
+uses `migrateLease.hold(store, work, { connection })` over a `LeaseStore`: one record, taken when
+free or when its holder's time is up, renewed a third of the lease before it ends (60 s by
+default), given up at the end. A pod waits up to 5 minutes (`MigrateLockTimeoutError`); a lease
+that could not be renewed in time is lost before the next step (`MigrateLeaseLostError`).

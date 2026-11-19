@@ -1,0 +1,33 @@
+import './guard.ts';
+
+export { migrateEngine, type MigrateEngine } from './engine.ts';
+export { MigrateLeaseLostError } from './errors/migrate-lease-lost.error.ts';
+export { MigrateLockTimeoutError } from './errors/migrate-lock-timeout.error.ts';
+export { stepFiles, type StepFiles } from './files.ts';
+export { migrateHooks, type MigrateHooks } from './hooks.ts';
+export {
+  MIGRATE_LEASE_MS,
+  MIGRATE_LEASE_WAIT_MS,
+  migrateLease,
+  type LeaseHold,
+  type LeaseOptions,
+  type LeaseStore,
+  type MigrateLease,
+} from './lease.ts';
+export { migrateRunner, type MigrateRunner } from './runner.ts';
+export { createStepBooks } from './step-books.ts';
+export type {
+  MigrateApplied,
+  MigrateArea,
+  MigrateConnection,
+  MigrateHistoryRow,
+  MigrateKind,
+  MigrateReport,
+  MigrateSession,
+  MigrateStep,
+  MigrateTarget,
+  MigrationSpec,
+  Migrations,
+  SeedSpec,
+  Seeds,
+} from './types.ts';

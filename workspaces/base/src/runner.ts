@@ -1,0 +1,94 @@
+import { CommonConfig, config, tasks, type Environment } from '@leyyo/core';
+import { migrateEngine } from './engine.ts';
+import type {
+  MigrateArea,
+  MigrateConnection,
+  MigrateKind,
+  MigrateReport,
+  MigrateStep,
+} from './types.ts';
+
+/** Runs the migrations and the seeds of an area on its attached connections. */
+export interface MigrateRunner {
+  /**
+   * Applies the pending steps of a kind: of the connections `args` names (`--<tech> [name]`,
+   * repeated; the name `main` when it is left out), or of every attached connection that has
+   * steps. Seeds are those of `DEPLOY_ENV` (`CommonConfig.deployEnv`). The connections run one
+   * after another; each holds its lock while it runs.
+   * @throws {DeveloperError} `leyyo.migrate.invalid-args`, `leyyo.migrate.unknown-connection`,
+   * `leyyo.migrate.duplicate-version`, `leyyo.migrate.changed-checksum`,
+   * `leyyo.migrate.invalid-file` and the developer errors of the area.
+   * @throws {BaseError} the error of a failing step; the steps before it stay applied.
+   */
+  run<D, C extends MigrateConnection>(
+    area: MigrateArea<D, C>,
+    kind: MigrateKind,
+    args?: readonly string[],
+  ): Promise<readonly MigrateReport[]>;
+  /**
+   * Defines the tasks of an area: `<area>.migrate` and `<area>.seed` (`leyyo run sql.migrate`,
+   * `leyyo migrate`), which run after the bootstrap stage, with every connection open and the
+   * container ready. Called once, when the area's package loads.
+   */
+  defineTasks<D, C extends MigrateConnection>(area: MigrateArea<D, C>): void;
+}
+
+class MigrateRunnerImpl implements MigrateRunner {
+  async run<D, C extends MigrateConnection>(
+    area: MigrateArea<D, C>,
+    kind: MigrateKind,
+    args: readonly string[] = [],
+  ): Promise<readonly MigrateReport[]> {
+    const environment = kind === 'seed' ? config.get(CommonConfig).deployEnv : undefined;
+    const attached = area.connections();
+    const selected = migrateEngine.select(
+      attached,
+      args,
+      `${area.area}.${kind === 'seed' ? 'seed' : 'migrate'}`,
+    );
+    const reports: MigrateReport[] = [];
+    for (const connection of selected ?? attached) {
+      const steps = this._stepsOf(area, kind, connection, environment);
+      if (selected === undefined && steps.length === 0) {
+        continue;
+      }
+      reports.push(await migrateEngine.run(area.target(connection), kind, steps));
+    }
+    return reports;
+  }
+
+  defineTasks<D, C extends MigrateConnection>(area: MigrateArea<D, C>): void {
+    tasks.define({
+      name: `${area.area}.migrate`,
+      description: `Applies the pending migrations of the ${area.area} connections: --<tech> [name] for one (main without a name), none for all`,
+      run: async (args) => {
+        await this.run(area, 'migration', args);
+      },
+    });
+    tasks.define({
+      name: `${area.area}.seed`,
+      description: `Applies the pending seeds of DEPLOY_ENV on the ${area.area} connections: --<tech> [name] for one (main without a name), none for all`,
+      run: async (args) => {
+        await this.run(area, 'seed', args);
+      },
+    });
+  }
+
+  /** The file steps and the steps in code of a connection, merged by version. */
+  private _stepsOf<D, C extends MigrateConnection>(
+    area: MigrateArea<D, C>,
+    kind: MigrateKind,
+    connection: C,
+    environment: Environment | undefined,
+  ): MigrateStep<D>[] {
+    const files = area.files?.(kind, connection, environment) ?? [];
+    const code =
+      environment === undefined
+        ? area.migrations.list(connection.name)
+        : area.seeds.list(connection.name, environment);
+    return migrateEngine.merge(connection, kind, [...files, ...code]);
+  }
+}
+
+/** Runs the migrations and the seeds of an area. */
+export const migrateRunner: MigrateRunner = new MigrateRunnerImpl();
