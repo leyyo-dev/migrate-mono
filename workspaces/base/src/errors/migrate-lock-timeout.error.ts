@@ -1,5 +1,5 @@
 import { BaseError, ErrorDef } from '@leyyo/core';
-import { FQN } from '../fqn.ts';
+import { FQN } from '../namespace.ts';
 
 /**
  * Another process held the lock of a data source's migrations longer than this one would wait. A
