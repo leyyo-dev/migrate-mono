@@ -29,7 +29,8 @@ Workspaces (each versions on its own):
 - `workspaces/base`: `@leyyo/migrate`, the engine every area builds on (`x-be-component`); the
   areas live with their data sources: `@leyyo/sql-migrate` (leyyo/sql-mono),
   `@leyyo/document-migrate` (leyyo/document-mono), `@leyyo/widecolumn-migrate`
-  (leyyo/widecolumn-mono), `@leyyo/graphdb-migrate` (leyyo/graphdb-mono).
+  (leyyo/widecolumn-mono), `@leyyo/graphdb-migrate` (leyyo/graphdb-mono),
+  `@leyyo/columnar-migrate` (leyyo/columnar-mono).
 
 ## Commands
 

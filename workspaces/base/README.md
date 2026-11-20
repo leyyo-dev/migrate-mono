@@ -38,6 +38,11 @@ its files.
 | document   | `@leyyo/document-migrate`   | TypeScript                                    | a lease document               |
 | widecolumn | `@leyyo/widecolumn-migrate` | TypeScript; `.cql` files on Cassandra         | a lease cell (`putIf`)         |
 | graphdb    | `@leyyo/graphdb-migrate`    | TypeScript; files in each database's language | a lease record (`setRecordIf`) |
+| columnar   | `@leyyo/columnar-migrate`   | `.sql` files and TypeScript                   | a lease record (`setRecordIf`) |
+
+The SQL areas cut their files with `sqlSplitter.split(text, tech)`: a statement ends at a `;`
+outside quotes, comments, dollar quotes and `BEGIN ... END` blocks, with the separators of SQL
+Server (`GO`) and Oracle (`/`).
 
 ## What the engine does
 

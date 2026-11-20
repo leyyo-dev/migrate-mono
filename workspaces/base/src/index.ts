@@ -15,6 +15,7 @@ export {
   type MigrateLease,
 } from './lease.ts';
 export { migrateRunner, type MigrateRunner } from './runner.ts';
+export { sqlSplitter, type SqlSplitter } from './sql-splitter.ts';
 export { createStepBooks } from './step-books.ts';
 export type {
   MigrateApplied,
