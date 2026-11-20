@@ -32,11 +32,12 @@ recorded in a history on its data source. An area package gives what is its own:
 connections, how it locks one and keeps the history there, how a step runs, and the extension of
 its files.
 
-| Area       | Package                     | Steps                                 | Lock                    |
-| ---------- | --------------------------- | ------------------------------------- | ----------------------- |
-| sql        | `@leyyo/sql-migrate`        | `.sql` files and TypeScript           | the database's own lock |
-| document   | `@leyyo/document-migrate`   | TypeScript                            | a lease document        |
-| widecolumn | `@leyyo/widecolumn-migrate` | TypeScript; `.cql` files on Cassandra | a lease cell (`putIf`)  |
+| Area       | Package                     | Steps                                         | Lock                           |
+| ---------- | --------------------------- | --------------------------------------------- | ------------------------------ |
+| sql        | `@leyyo/sql-migrate`        | `.sql` files and TypeScript                   | the database's own lock        |
+| document   | `@leyyo/document-migrate`   | TypeScript                                    | a lease document               |
+| widecolumn | `@leyyo/widecolumn-migrate` | TypeScript; `.cql` files on Cassandra         | a lease cell (`putIf`)         |
+| graphdb    | `@leyyo/graphdb-migrate`    | TypeScript; files in each database's language | a lease record (`setRecordIf`) |
 
 ## What the engine does
 
