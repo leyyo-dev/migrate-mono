@@ -39,6 +39,13 @@ its files.
 | widecolumn | `@leyyo/widecolumn-migrate` | TypeScript; `.cql` files on Cassandra         | a lease cell (`putIf`)         |
 | graphdb    | `@leyyo/graphdb-migrate`    | TypeScript; files in each database's language | a lease record (`setRecordIf`) |
 | columnar   | `@leyyo/columnar-migrate`   | `.sql` files and TypeScript                   | a lease record (`setRecordIf`) |
+| search     | `@leyyo/search-migrate`     | TypeScript                                    | a lease record; a task without |
+| vector     | `@leyyo/vector-migrate`     | TypeScript                                    | a lease marker; a task without |
+| timeseries | `@leyyo/timeseries-migrate` | TypeScript                                    | a lease record; a task without |
+
+The NewSQL databases (CockroachDB, YugabyteDB, TiDB, Spanner) are dialects of the sql area,
+since their connections are in its pool. Where a store has no conditional write, its area runs
+the migrations only from a task (one process of a deploy job) and refuses them at start.
 
 The SQL areas cut their files with `sqlSplitter.split(text, tech)`: a statement ends at a `;`
 outside quotes, comments, dollar quotes and `BEGIN ... END` blocks, with the separators of SQL

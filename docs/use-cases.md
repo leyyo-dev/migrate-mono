@@ -5,7 +5,7 @@ and the getting-started guide (Phase 6 of leyyo/common-mono's `docs/todo.md`) ca
 behind each API. One section per feature: the situation, what NestJS does, what Leyyo offers and
 what it brings.
 
-## One migration engine for every data source (2026-11-20, leyyo/common-mono [123])
+## One migration engine for every data source (2026-11-20)
 
 **Situation.** Velo keeps its orders in PostgreSQL and its catalog in MongoDB. Both need schema
 changes shipped with the code: a column and an index here, a collection and an index there. The
@@ -28,5 +28,5 @@ the history, checksums of files, selection by `--<tech> [name]`, the tasks `<are
 - The seed hosts of the areas run after every other bootstrap hook, never after each other.
 
 **Why it is shaped this way.** A package of its own (the user, 2026-11-20), not in the core or in
-util-mono: the areas build on it as they come (wide column, graph, columnar, newsql, search,
-vector, time series next, in [123]).
+util-mono: the areas build on it (sql with its NewSQL dialects, document, wide column, graph,
+columnar, search, vector, time series; all of them since 2026-11-20).

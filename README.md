@@ -30,7 +30,9 @@ Workspaces (each versions on its own):
   areas live with their data sources: `@leyyo/sql-migrate` (leyyo/sql-mono),
   `@leyyo/document-migrate` (leyyo/document-mono), `@leyyo/widecolumn-migrate`
   (leyyo/widecolumn-mono), `@leyyo/graphdb-migrate` (leyyo/graphdb-mono),
-  `@leyyo/columnar-migrate` (leyyo/columnar-mono).
+  `@leyyo/columnar-migrate` (leyyo/columnar-mono), `@leyyo/search-migrate`
+  (leyyo/search-mono), `@leyyo/vector-migrate` (leyyo/vector-mono), `@leyyo/timeseries-migrate`
+  (leyyo/timeseries-mono); the NewSQL databases are dialects of `@leyyo/sql-migrate`.
 
 ## Commands
 
