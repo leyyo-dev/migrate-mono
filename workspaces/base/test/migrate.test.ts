@@ -458,7 +458,7 @@ describe('[1.5] statements of a SQL file', () => {
       'DO $body$ BEGIN PERFORM 1; END $body$',
       'SELECT $1',
     ]);
-    for (const tech of ['mysql', 'clickhouse', 'bigquery', 'databricks']) {
+    for (const tech of ['mysql', 'tidb', 'clickhouse', 'bigquery', 'databricks', 'spanner']) {
       testMatch.same(sqlSplitter.split("SELECT 'a\\';b';\nSELECT 2;", tech), [
         "SELECT 'a\\';b'",
         'SELECT 2',

@@ -8,7 +8,7 @@
  * PROCEDURE | FUNCTION | PACKAGE | TRIGGER | TYPE`) ends at a line holding only `/`, as in
  * SQL*Plus, and keeps its `END;`.
  *
- * On MySQL and on the columnar databases whose strings take backslash escapes (ClickHouse,
+ * On MySQL, TiDB, Spanner and on the columnar databases whose strings take backslash escapes (ClickHouse,
  * BigQuery, Databricks) a quote after a backslash belongs to the string.
  *
  * Limits: MySQL's `DELIMITER` is not read; BigQuery's triple-quoted strings (`'''...'''`) are read
@@ -30,7 +30,14 @@ const PLSQL_UNIT =
 const NOT_A_BLOCK = new Set(['transaction', 'tran', 'work', 'deferred', 'immediate', 'exclusive']);
 const KEEPS_BLOCK = new Set(['if', 'loop', 'while', 'repeat', 'for']);
 /** The databases whose strings take backslash escapes. */
-const BACKSLASH_TECHS = new Set(['mysql', 'clickhouse', 'bigquery', 'databricks']);
+const BACKSLASH_TECHS = new Set([
+  'mysql',
+  'tidb',
+  'clickhouse',
+  'bigquery',
+  'databricks',
+  'spanner',
+]);
 
 class SqlSplitterImpl implements SqlSplitter {
   split(text: string, tech: string): string[] {
