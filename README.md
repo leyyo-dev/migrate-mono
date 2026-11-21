@@ -20,6 +20,13 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 monorepo
+
+🟦 typescript
+
+🟥 x-monorepo
+
 # @leyyo/migrate-mono
 
 Versioned schema changes (migrations) and starting data (seeds) of every data source area of the Leyyo platform: the shared engine
