@@ -22,7 +22,7 @@ class MigrateHooksImpl implements MigrateHooks {
     return {
       timeoutMs,
       get after(): readonly KeyRef[] {
-        const def = registry.getDefinition('leyyo.core.OnBootstrap');
+        const def = registry.findDefinition('leyyo.core.OnBootstrap');
         const hosts = new Set(seedHosts.map((h) => h()));
         return def === undefined ? [] : registry.classesBy(def).filter((c) => !hosts.has(c));
       },
