@@ -30,3 +30,5 @@ the history, checksums of files, selection by `--<tech> [name]`, the tasks `<are
 **Why it is shaped this way.** A package of its own (the user, 2026-11-20), not in the core or in
 util-mono: the areas build on it (sql with its NewSQL dialects, document, wide column, graph,
 columnar, search, vector, time series; all of them since 2026-11-20).
+
+**migrate-u2**

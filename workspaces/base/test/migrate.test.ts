@@ -138,8 +138,8 @@ afterEach(() => {
   rmSync(appDir, { recursive: true, force: true });
 });
 
-describe('[1.1] the engine', () => {
-  test('[1.1.1] applies the steps the history lacks, in order, once', async () => {
+describe('the engine', () => {
+  test('[migrate-t6] applies the steps the history lacks, in order, once', async () => {
     const store = new FakeStore();
     const target = new FakeTarget('velo', 'main', store);
     const steps = migrateEngine.merge(target, 'migration', [step(3), step(1), step(2)]);
@@ -155,7 +155,7 @@ describe('[1.1] the engine', () => {
     testMatch.same(store.done, ['1', '2', '3']);
   });
 
-  test('[1.1.2] a version given twice, a changed file and a step gone are told apart', async () => {
+  test('[migrate-t7] a version given twice, a changed file and a step gone are told apart', async () => {
     const target = new FakeTarget('velo', 'main', new FakeStore());
     assert.equal(
       testTool.codeOf(() => migrateEngine.merge(target, 'migration', [step(1), step(1)])),
@@ -177,7 +177,7 @@ describe('[1.1] the engine', () => {
     assert.equal(warn.mock.calls[0]?.[0], 'An applied step no longer exists');
   });
 
-  test('[1.1.3] arguments pick connections by type and name; other forms are refused', () => {
+  test('[migrate-t8] arguments pick connections by type and name; other forms are refused', () => {
     const attached = [
       { tech: 'mongodb', name: 'main' },
       { tech: 'mongodb', name: 'reports' },
@@ -198,8 +198,8 @@ describe('[1.1] the engine', () => {
   });
 });
 
-describe('[1.2] an area', () => {
-  test('[1.2.1] file steps and steps in code of each connection run by version; seeds of DEPLOY_ENV only', async () => {
+describe('an area', () => {
+  test('[migrate-t9] file steps and steps in code of each connection run by version; seeds of DEPLOY_ENV only', async () => {
     const main = attach('velo');
     attach('velo', 'empty');
     write('migrations/velo/main/V002__from_file.txt', 'bikes');
@@ -249,7 +249,7 @@ describe('[1.2] an area', () => {
     testMatch.same(main.done, ['code', 'seed']);
   });
 
-  test('[1.2.2] the tasks of an area are <area>.migrate and <area>.seed', async () => {
+  test('[migrate-t10] the tasks of an area are <area>.migrate and <area>.seed', async () => {
     const main = attach('velo');
     books.migrations.define({
       connection: 'main',
@@ -266,7 +266,7 @@ describe('[1.2] an area', () => {
     assert.ok(tasks.list().some((t) => t.name === 'test.seed'));
   });
 
-  test('[1.2.3] a wrong step or file is a developer error', () => {
+  test('[migrate-t11] a wrong step or file is a developer error', () => {
     for (const spec of [
       { connection: 'Main', version: 1 },
       { connection: 'main', version: 0 },
@@ -331,8 +331,8 @@ class FakeLeases implements LeaseStore {
   }
 }
 
-describe('[1.3] the lease', () => {
-  test('[1.3.1] one process holds it; another waits, then takes it once it is given up', async () => {
+describe('the lease', () => {
+  test('[migrate-t12] one process holds it; another waits, then takes it once it is given up', async () => {
     vi.useFakeTimers();
     const leases = new FakeLeases();
     const order: string[] = [];
@@ -365,7 +365,7 @@ describe('[1.3] the lease', () => {
     assert.equal(leases.holder, undefined);
   });
 
-  test('[1.3.2] waiting longer than waitMs fails; a lease of a dead holder is taken when its time is up', async () => {
+  test('[migrate-t13] waiting longer than waitMs fails; a lease of a dead holder is taken when its time is up', async () => {
     vi.useFakeTimers();
     const leases = new FakeLeases();
     leases.holder = { owner: 'dead', until: Date.now() + 5000 };
@@ -381,7 +381,7 @@ describe('[1.3] the lease', () => {
     assert.equal(await taken, 'ran');
   });
 
-  test('[1.3.3] a lease that could not be renewed in time is lost before the next step', async () => {
+  test('[migrate-t14] a lease that could not be renewed in time is lost before the next step', async () => {
     vi.useFakeTimers();
     vi.spyOn(Logger.prototype as unknown as Record<'warn', unknown>, 'warn', 'get').mockReturnValue(
       vi.fn(),
@@ -407,8 +407,8 @@ describe('[1.3] the lease', () => {
   });
 });
 
-describe('[1.4] hooks', () => {
-  test('[1.4.1] the seed hosts of the areas run after every other bootstrap hook, not after each other', () => {
+describe('hooks', () => {
+  test('[migrate-t15] the seed hosts of the areas run after every other bootstrap hook, not after each other', () => {
     @Injectable()
     class VeloCatalogOpener {
       @OnBootstrap()
@@ -440,8 +440,8 @@ describe('[1.4] hooks', () => {
   });
 });
 
-describe('[1.5] statements of a SQL file', () => {
-  test('[1.5.1] splits at the ends of statements, not inside quotes, comments or blocks', () => {
+describe('statements of a SQL file', () => {
+  test('[migrate-t16] splits at the ends of statements, not inside quotes, comments or blocks', () => {
     const text = [
       '-- a comment; with a semicolon',
       'INSERT INTO t VALUES (\'a;b\', "c;d"); /* e; f */',
@@ -466,7 +466,7 @@ describe('[1.5] statements of a SQL file', () => {
     }
   });
 
-  test('[1.5.2] a line of `/` ends a PL/SQL unit on Oracle and a line of GO a batch on SQL Server', () => {
+  test('[migrate-t17] a line of `/` ends a PL/SQL unit on Oracle and a line of GO a batch on SQL Server', () => {
     const plsql = [
       'CREATE TABLE t (id number);',
       'CREATE OR REPLACE PROCEDURE p IS',

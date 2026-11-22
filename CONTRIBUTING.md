@@ -21,8 +21,8 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.migrate`), made with 
 
 ## Tests
 
-- Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
-  (`[1.1.2] ...`).
+- Vitest; tests live in each package's `test/` folder as `*.test.ts`, named by their id
+  (`[migrate-t12] ...`, numbers from `commands/next-id.cjs` of leyyo/common-mono).
 - Test runs are quiet: test workers write nothing to stdout (`vitest.setup.ts`).
 
 ## Before committing
