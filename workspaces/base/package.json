@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/migrate",
-  "version": "2.0.9",
+  "version": "2.0.10",
   "description": "The shared engine of the migrations and seeds of the Leyyo data source areas: ordered steps, checksums, history, selection, tasks and a lease for stores without a lock",
   "keywords": [
     "leyyo",
@@ -11,13 +11,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/migrate-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/migrate-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/migrate-mono/issues"
+    "url": "https://github.com/leyyo-dev/migrate-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/migrate-mono.git",
+    "url": "git+https://github.com/leyyo-dev/migrate-mono.git",
     "directory": "workspaces/base"
   },
   "license": "ISC",
