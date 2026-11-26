@@ -86,7 +86,7 @@ class MigrateLeaseImpl implements MigrateLease {
         fix: 'Give leaseMs of 1000 or more and waitMs of 0 or more, whole milliseconds.',
       });
     }
-    const owner = `${systemInfo.hostname}:${String(process.pid)}:${randomUUID()}`;
+    const owner = `${systemInfo.instance}:${String(process.pid)}:${randomUUID()}`;
     const deadline = Date.now() + waitMs;
     let validUntil = Date.now() + leaseMs;
     while (!(await store.take(owner, validUntil))) {
