@@ -99,6 +99,9 @@ class MigrateLeaseImpl implements MigrateLease {
       validUntil = Date.now() + leaseMs;
     }
     const state = { isLost: false };
+    // A plain timer on purpose, not `backgroundWork.every`: it lives only while `work` runs, which
+    // `hold` awaits; on an isolate a loop of `backgroundWork` runs only at the next tick, and the
+    // lease would end under a migration still running.
     const timer = setInterval(
       () => {
         const until = Date.now() + leaseMs;
