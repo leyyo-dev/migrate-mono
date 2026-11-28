@@ -54,18 +54,55 @@ Server (`GO`) and Oracle (`/`).
 ## What the engine does
 
 - **Order.** File steps (`migrations/{tech}/{connection}/V001__name.{ext}`,
-  `seeds/{tech}/{connection}/{environment}/S001__name.{ext}` in the application's assets) and steps
-  in code of a connection run in one order by version; a version given twice is a developer error
+  `seeds/{tech}/{connection}/{environment}/S001__name.{ext}`, read through the step source below,
+  the application's assets by default) and steps in code of a connection run in one order by
+  version; a version given twice is a developer error
   (`leyyo.migrate.duplicate-version`).
 - **History.** A step applied is never run again. A file changed after it ran is a developer error
-  and nothing runs (`leyyo.migrate.changed-checksum`, SHA-256 with line ends read as `\n`); a step
-  in the history that no longer exists is a warning.
+  and nothing runs (`leyyo.migrate.changed-checksum`, SHA-256 of the text as read, a byte order
+  mark included, with line ends read as `\n`); a step in the history that no longer exists is a
+  warning.
 - **Selection.** `--<tech> [name]`, repeated, picks connections (`main` without a name); without
   arguments every attached connection that has steps runs.
 - **Tasks.** `migrateRunner.defineTasks(area)` defines `<area>.migrate` and `<area>.seed`
   (`leyyo run sql.migrate`, `leyyo migrate document`); seeds are those of `DEPLOY_ENV`.
 - **Start.** Each area has its own `*_MIGRATE_ON_START` and `*_SEED_ON_START`; the seed hosts take
   `migrateHooks.seedHook(...)`, so they run after every other bootstrap hook but each other.
+
+## Where the steps come from
+
+`stepFiles` reads the file steps through a `StepSource`. The default, `assetStepSource`, reads the
+application's asset folder through the asset source of `@leyyo/core` (`packageAssets.source` at
+`packageAssets.appDir`):
+
+- on Node.js the files on the disk, in the application's `assets` folder;
+- on a runtime without a file system the bundled files of
+  `packageAssets.useSource(new BundledAssetSource(files))`, under the keys
+  `app/migrations/{tech}/{connection}/V001__name.{ext}` and
+  `app/seeds/{tech}/{connection}/{environment}/S001__name.{ext}`; nothing else to set.
+
+Files of another extension than the area's and sub-folders are skipped; a file of the extension
+whose name has not the form of its kind is the developer error `leyyo.migrate.invalid-file`.
+
+An application with its steps elsewhere (a manifest generated at build time, a key-value store)
+gives a source of its own before the tasks run. A folder comes as its parts below the assets
+(`['migrations', 'postgres', 'main']`), never as a path:
+
+```ts
+import { stepFiles, type StepSource } from '@leyyo/migrate';
+
+const source: StepSource = {
+  name: 'manifest',
+  // The names in a folder; undefined when there is no such folder.
+  list: (folder) => manifest.namesIn(folder.join('/')),
+  // A file: where it comes from (for the errors) and its text; undefined when there is none.
+  read: (folder, name) => manifest.fileOf(`${folder.join('/')}/${name}`),
+};
+stepFiles.useSource(source); // stepFiles.source is now `source`; assetStepSource sets the default again
+```
+
+The text a source gives is the step as it is: its checksum is taken from it (a byte order mark
+included), so a source must give the same text for the same file wherever it runs.
 
 ## For an area
 
@@ -89,7 +126,8 @@ migrateRunner.defineTasks(documentArea);
 
 A target (`MigrateTarget`) holds the lock of its source while the engine works, reads the history
 and applies a step (in a transaction where the store has one). A store without a lock of its own
-uses `migrateLease.hold(store, work, { connection })` over a `LeaseStore`: one record, taken when
-free or when its holder's time is up, renewed a third of the lease before it ends (60 s by
-default), given up at the end. A pod waits up to 5 minutes (`MigrateLockTimeoutError`); a lease
+uses `migrateLease.hold(store, work, { connection })` over a `LeaseStore`: one record, held by
+`<instance>:<uuid>` (`systemInfo.instance` of `@leyyo/core`, the pod's name, and a new UUID for
+each hold, so no process id is needed), taken when free or when its holder's time is up, renewed
+a third of the lease before it ends (60 s by default), given up at the end. A pod waits up to 5 minutes (`MigrateLockTimeoutError`); a lease
 that could not be renewed in time is lost before the next step (`MigrateLeaseLostError`).

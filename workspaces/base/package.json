@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/migrate",
-  "version": "2.0.14",
+  "version": "2.0.15",
   "description": "The shared engine of the migrations and seeds of the Leyyo data source areas: ordered steps, checksums, history, selection, tasks and a lease for stores without a lock",
   "keywords": [
     "leyyo",

@@ -32,3 +32,39 @@ util-mono: the areas build on it (sql with its NewSQL dialects, document, wide c
 columnar, search, vector, time series; all of them since 2026-11-20).
 
 **migrate-u2**
+
+## Migrations without a file system (2026-11-28)
+
+**Situation.** Velo runs part of its API on an edge runtime (Cloudflare Workers, Vercel Edge)
+with no file system and no process id. Its migration and seed files still have to be found,
+checked and recorded as on Node.js, and the lease of a store without a lock still has to tell two
+holders apart. Another team keeps its steps in a manifest generated at build time.
+
+**In NestJS.** TypeORM and Prisma read their migrations from the disk (a glob of files, a
+`migrations` folder); on a runtime without one the migrations are run from somewhere else, as a
+separate job.
+
+**What Leyyo offers.** The file steps are read through a `StepSource` (`list`, `read`). The default,
+`assetStepSource`, reads the application's assets through the asset source of `@leyyo/core`: the
+disk on Node.js, the bundled files (`app/migrations/...`, `app/seeds/...`) on an edge runtime.
+`stepFiles.useSource(...)` sets a source of the application's own. The owner of a lease is
+`<instance>:<uuid>`.
+
+```ts
+packageAssets.useSource(new BundledAssetSource(files)); // on the edge: the steps come with it
+stepFiles.useSource(manifestSource); // or a source of the application's own
+```
+
+**What it brings.**
+
+- The same steps, the same versions and the same checksums on Node.js and in a bundle; a byte
+  order mark is part of the text, so a step read from the disk keeps its checksum.
+- A source is two functions, so a manifest or a key-value store needs no file system.
+- A lease works on a runtime without a process id; two holders of one instance differ by their
+  UUID.
+
+**Why it is shaped this way.** A folder is given by its parts below the assets, never as a path,
+so a source without a file system can answer it; the bundle's keys are those of the asset source
+of `@leyyo/core`, so an application bundles its steps as it bundles its other assets.
+
+**migrate-u20** migrate-t18, migrate-t19
