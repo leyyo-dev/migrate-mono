@@ -4,16 +4,20 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
+  BundledAssetSource,
   config,
   Injectable,
   Logger,
+  nodeAssetSource,
   OnBootstrap,
   packageAssets,
+  systemInfo,
   tasks,
   type DeveloperError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
+  assetStepSource,
   createStepBooks,
   migrateEngine,
   migrateHooks,
@@ -29,6 +33,7 @@ import {
   type MigrateHistoryRow,
   type MigrateStep,
   type MigrateTarget,
+  type StepSource,
 } from '@leyyo/migrate';
 
 /** A store of Velo's catalog in memory: its history and what the steps did. */
@@ -135,6 +140,8 @@ afterEach(() => {
   stores.clear();
   config.$testReset();
   tasks.$testReset();
+  stepFiles.useSource(assetStepSource);
+  packageAssets.useSource(nodeAssetSource);
   rmSync(appDir, { recursive: true, force: true });
 });
 
@@ -404,6 +411,110 @@ describe('the lease', () => {
       migrateLease.hold(leases, () => Promise.resolve(), { connection: 'x', leaseMs: 10 }),
     );
     assert.equal((short as DeveloperError).code, 'leyyo.migrate.invalid-lease');
+  });
+
+  test('[migrate-t19] the owner of a lease is the instance and a UUID, without a process id', async () => {
+    const leases = new FakeLeases();
+    const owners: string[] = [];
+    for (let index = 0; index < 2; index++) {
+      await migrateLease.hold(
+        leases,
+        () => {
+          owners.push(leases.holder?.owner ?? '');
+          return Promise.resolve();
+        },
+        { connection: 'velo/main' },
+      );
+    }
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    for (const owner of owners) {
+      assert.ok(owner.startsWith(`${systemInfo.instance}:`), owner);
+      assert.match(owner.slice(systemInfo.instance.length + 1), uuid);
+    }
+    // Two holders of one instance are told apart by the UUID alone.
+    assert.notEqual(owners[0], owners[1]);
+  });
+});
+
+describe('the source of the steps', () => {
+  test('[migrate-t18] steps come from the source set; on Node.js the disk by default, a bundle on an edge runtime', async () => {
+    // The disk by default: a byte order mark is kept, so the checksum is that of the file as before.
+    write('migrations/velo/main/V001__with_bom.txt', '\uFEFFbikes');
+    mkdirSync(join(appDir, 'migrations/velo/main/V009__folder.txt'));
+    assert.equal(stepFiles.source, assetStepSource);
+    const fromDisk = stepFiles.read('migration', 'main', ['velo', 'main'], 'txt');
+    testMatch.same(
+      fromDisk.map((s) => [s.version, s.origin, s.text, s.checksum]),
+      [
+        [
+          1,
+          join(appDir, 'migrations/velo/main/V001__with_bom.txt'),
+          '\uFEFFbikes',
+          stepFiles.checksum('\uFEFFbikes'),
+        ],
+      ],
+    );
+
+    // An edge runtime: the bundled assets of core, under app/, through the same default source.
+    packageAssets.useSource(
+      new BundledAssetSource({
+        'app/migrations/velo/main/V001__from_bundle.txt': 'bikes',
+        'app/migrations/velo/main/notes.md': 'skipped',
+        'app/seeds/velo/main/test/S001__riders.txt': 'riders',
+      }),
+    );
+    packageAssets.useAppDir('app');
+    const main = attach('velo');
+    await migrateRunner.run(area, 'migration');
+    await migrateRunner.run(area, 'seed');
+    testMatch.same(
+      main.history.map((h) => [h.kind, h.version, h.name, h.checksum]),
+      [
+        ['migration', 1, 'from_bundle', stepFiles.checksum('bikes')],
+        ['seed', 1, 'riders', stepFiles.checksum('riders')],
+      ],
+    );
+    testMatch.same(
+      stepFiles.read('migration', 'main', ['velo', 'main'], 'txt').map((s) => s.origin),
+      ['app/migrations/velo/main/V001__from_bundle.txt'],
+    );
+
+    // A source of the application's own: a manifest generated at build time.
+    const manifest: Record<string, string> = {
+      'migrations/velo/main/V001__from_manifest.txt': 'wheels',
+      'migrations/velo/main/V2__x.txt': 'bad',
+    };
+    const source: StepSource = {
+      name: 'manifest',
+      list: (folder) => {
+        const prefix = `${folder.join('/')}/`;
+        const names = Object.keys(manifest)
+          .filter((k) => k.startsWith(prefix))
+          .map((k) => k.slice(prefix.length));
+        return names.length === 0 ? undefined : names;
+      },
+      read: (folder, name) => {
+        const key = `${folder.join('/')}/${name}`;
+        const text = manifest[key];
+        return text === undefined ? undefined : { origin: key, text };
+      },
+    };
+    stepFiles.useSource(source);
+    assert.equal(stepFiles.source, source);
+    testMatch.same(
+      stepFiles.read('migration', 'main', ['velo', 'main'], 'txt').map((s) => [s.version, s.name]),
+      [
+        [1, 'from_manifest'],
+        [2, 'x'],
+      ],
+    );
+    assert.deepEqual(stepFiles.read('seed', 'main', ['velo', 'main', 'test'], 'txt'), []);
+    delete manifest['migrations/velo/main/V2__x.txt'];
+    manifest['migrations/velo/main/2_wrong.txt'] = 'bad';
+    assert.equal(
+      testTool.codeOf(() => stepFiles.read('migration', 'main', ['velo', 'main'], 'txt')),
+      'leyyo.migrate.invalid-file',
+    );
   });
 });
 

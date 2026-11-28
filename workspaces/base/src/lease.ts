@@ -86,7 +86,9 @@ class MigrateLeaseImpl implements MigrateLease {
         fix: 'Give leaseMs of 1000 or more and waitMs of 0 or more, whole milliseconds.',
       });
     }
-    const owner = `${systemInfo.instance}:${String(process.pid)}:${randomUUID()}`;
+    // The instance names the pod (or the isolate) in the store; the UUID tells apart the holders
+    // of one instance, so no process id is needed (a runtime without one, an edge isolate).
+    const owner = `${systemInfo.instance}:${randomUUID()}`;
     const deadline = Date.now() + waitMs;
     let validUntil = Date.now() + leaseMs;
     while (!(await store.take(owner, validUntil))) {
