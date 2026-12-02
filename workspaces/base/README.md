@@ -68,7 +68,9 @@ Server (`GO`) and Oracle (`/`).
 - **Selection.** `--<tech> [name]`, repeated, picks connections (`main` without a name); without
   arguments every attached connection that has steps runs.
 - **Tasks.** `migrateRunner.defineTasks(area)` defines `<area>.migrate` and `<area>.seed`
-  (`leyyo run sql.migrate`, `leyyo migrate document`); seeds are those of `DEPLOY_ENV`.
+  (`leyyo run sql.migrate`, `leyyo migrate document`); seeds are those of `DEPLOY_ENV`
+  (`deployment.environment` of `@leyyo/core`): a process that states neither `DEPLOY_ENV` nor
+  `NODE_ENV` runs the seeds of `production`, never the development seeds.
 - **Start.** Each area has its own `*_MIGRATE_ON_START` and `*_SEED_ON_START`; the seed hosts take
   `migrateHooks.seedHook(...)`, so they run after every other bootstrap hook but each other.
 

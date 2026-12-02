@@ -256,6 +256,43 @@ describe('an area', () => {
     testMatch.same(main.done, ['code', 'seed']);
   });
 
+  test('[migrate-t21] a process that states no environment runs the seeds of production', async () => {
+    const saved = { DEPLOY_ENV: process.env['DEPLOY_ENV'], NODE_ENV: process.env['NODE_ENV'] };
+    // Vitest sets NODE_ENV=test: the process states an environment too.
+    Reflect.deleteProperty(process.env, 'DEPLOY_ENV');
+    Reflect.deleteProperty(process.env, 'NODE_ENV');
+    try {
+      config.$testReset();
+      config.load({ sources: [testTool.source({}, 'env')] });
+      const main = attach('velo');
+      for (const [version, environment] of [
+        [1, 'development'],
+        [2, 'production'],
+      ] as const) {
+        books.seeds.define({
+          connection: 'main',
+          environments: [environment],
+          version,
+          name: `${environment}-seed`,
+          run: (s) => {
+            s.done.push(environment);
+            return Promise.resolve();
+          },
+        });
+      }
+      await migrateRunner.run(area, 'seed');
+      testMatch.same(main.done, ['production']);
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) {
+          Reflect.deleteProperty(process.env, key);
+        } else {
+          process.env[key] = value;
+        }
+      }
+    }
+  });
+
   test('[migrate-t10] the tasks of an area are <area>.migrate and <area>.seed', async () => {
     const main = attach('velo');
     books.migrations.define({

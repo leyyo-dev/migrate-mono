@@ -1,4 +1,4 @@
-import { CommonConfig, config, tasks, type Environment } from '@leyyo/core';
+import { deployment, tasks, type Environment } from '@leyyo/core';
 import { migrateEngine } from './engine.ts';
 import type {
   MigrateArea,
@@ -13,7 +13,9 @@ export interface MigrateRunner {
   /**
    * Applies the pending steps of a kind: of the connections `args` names (`--<tech> [name]`,
    * repeated; the name `main` when it is left out), or of every attached connection that has
-   * steps. Seeds are those of `DEPLOY_ENV` (`CommonConfig.deployEnv`). The connections run one
+   * steps. Seeds are those of `DEPLOY_ENV` (`deployment.environment` of `@leyyo/core`, so a
+   * process that states neither `DEPLOY_ENV` nor `NODE_ENV` runs those of `production`, never the
+   * development seeds). The connections run one
    * after another; each holds its lock while it runs.
    * @throws {DeveloperError} `leyyo.migrate.invalid-args`, `leyyo.migrate.unknown-connection`,
    * `leyyo.migrate.duplicate-version`, `leyyo.migrate.changed-checksum`,
@@ -39,7 +41,9 @@ class MigrateRunnerImpl implements MigrateRunner {
     kind: MigrateKind,
     args: readonly string[] = [],
   ): Promise<readonly MigrateReport[]> {
-    const environment = kind === 'seed' ? config.get(CommonConfig).deployEnv : undefined;
+    // `deployment.environment`, never `CommonConfig.deployEnv`: a process that states no
+    // environment runs the seeds of production, not the development seeds (review 2, 06b-49).
+    const environment = kind === 'seed' ? deployment.environment : undefined;
     const attached = area.connections();
     const selected = migrateEngine.select(
       attached,
