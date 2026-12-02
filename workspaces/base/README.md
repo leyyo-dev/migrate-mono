@@ -131,8 +131,17 @@ migrateRunner.defineTasks(documentArea);
 
 A target (`MigrateTarget`) holds the lock of its source while the engine works, reads the history
 and applies a step (in a transaction where the store has one). A store without a lock of its own
-uses `migrateLease.hold(store, work, { connection })` over a `LeaseStore`: one record, held by
-`<instance>:<uuid>` (`systemInfo.instance` of `@leyyo/core`, the pod's name, and a new UUID for
-each hold, so no process id is needed), taken when free or when its holder's time is up, renewed
-a third of the lease before it ends (60 s by default), given up at the end. A pod waits up to 5 minutes (`MigrateLockTimeoutError`); a lease
-that could not be renewed in time is lost before the next step (`MigrateLeaseLostError`).
+uses `migrateLock.hold(work, { connection })` on `@leyyo/lock`: the lock `migrate:<connection>` in
+the lock store the application attaches (`locks.use(recordsLockStore({ store: 'main' }))` of
+`@leyyo/lock-records`, or `@leyyo/lock-cache` on Redis), judged by that store's clock, renewed every
+third of the lease (60 s by default) and freed at the end. A pod waits up to 5 minutes
+(`MigrateLockTimeoutError`); `held.check()` before every step asks the lock store, and a lease
+that ran out or was taken fails it (`MigrateLeaseLostError`); `held.fence` rises with every holder,
+for a store that can refuse a lower one.
+
+`migrateLease.hold(store, work, { connection })` over a `LeaseStore` of the area (one record of
+the store, judged by the clocks of the pods) is being replaced: the areas move to `migrateLock`, and
+then it goes (lock-2 of leyyo/common-mono). Why one lock store and not a lease record per area:
+the seven copies each judged their lease by the clock of the pod that wrote it, so pods with
+skewed clocks could both hold one, and none had a fence; the lock has no record of its own to stay
+next to (the history is written by the steps, the lock only decides who runs them).

@@ -53,6 +53,9 @@ export interface LeaseHold {
 }
 
 /**
+ * Being replaced by `migrateLock` (on `@leyyo/lock`): its lease is judged by the lock store's clock
+ * and fenced; this one by the clocks of the pods. It goes once every area moved (todo lock-2).
+ *
  * A lock across processes for stores without one: a lease that its holder renews while it works,
  * and that another process takes over once its time is up (a holder that died). Used by the areas
  * whose stores have no lock of their own (document, and later search and vector).
@@ -147,5 +150,5 @@ class MigrateLeaseImpl implements MigrateLease {
   }
 }
 
-/** A lock across processes for stores without one. */
+/** A lock across processes for stores without one; being replaced by `migrateLock`. */
 export const migrateLease: MigrateLease = new MigrateLeaseImpl();

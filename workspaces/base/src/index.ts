@@ -14,6 +14,12 @@ export {
   type LeaseStore,
   type MigrateLease,
 } from './lease.ts';
+export {
+  migrateLock,
+  type MigrateLock,
+  type MigrateLockHold,
+  type MigrateLockOptions,
+} from './lock.ts';
 export { migrateRunner, type MigrateRunner } from './runner.ts';
 export { sqlSplitter, type SqlSplitter } from './sql-splitter.ts';
 export { assetStepSource, type StepSource, type StepSourceFile } from './step-source.ts';
