@@ -2,9 +2,13 @@ import { DeveloperError, logger } from '@leyyo/core';
 import { LockHeldError, LockLostError, locks, type Lease } from '@leyyo/lock';
 import { MigrateLeaseLostError } from './errors/migrate-lease-lost.error.ts';
 import { MigrateLockTimeoutError } from './errors/migrate-lock-timeout.error.ts';
-import { MIGRATE_LEASE_MS, MIGRATE_LEASE_WAIT_MS } from './lease.ts';
 
 const log = logger.named('leyyo.migrate.MigrateLock');
+
+/** How long a lease of the lock lasts; it is renewed every third of it: 60 seconds. */
+export const MIGRATE_LEASE_MS = 60_000;
+/** How long a process waits for the lock another holds: 5 minutes. */
+export const MIGRATE_LEASE_WAIT_MS = 300_000;
 
 /** Options of `migrateLock.hold`. */
 export interface MigrateLockOptions {
@@ -38,14 +42,15 @@ export interface MigrateLockHold {
 /**
  * The lock of a data source's migrations on `@leyyo/lock`, for stores without a lock of their own:
  * the lock store the application attaches (`locks.use(...)`) holds it, judged by the clock of that
- * store, with a fence for every holder. Replaces `migrateLease` and the `LeaseStore` of each area.
+ * store, with a fence for every holder. It replaced `migrateLease` and the `LeaseStore` of each
+ * area (2026-12-02).
  */
 export interface MigrateLock {
   /**
    * Waits for the lock of `connection`, runs `work` while its lease is renewed, then frees it.
    * @throws {MigrateLockTimeoutError} when another process held it longer than `waitMs`.
-   * @throws {DeveloperError} `leyyo.migrate.invalid-lease` for a lease under a second or a negative
-   * wait; `leyyo.lock.no-store` when the application attached no lock store.
+   * @throws {DeveloperError} `leyyo.migrate.no-lock-store` when the application attached no lock
+   * store; `leyyo.migrate.invalid-lease` for a lease under a second or a negative wait.
    */
   hold<T>(work: (held: MigrateLockHold) => Promise<T>, options: MigrateLockOptions): Promise<T>;
 }
@@ -55,6 +60,18 @@ class MigrateLockImpl implements MigrateLock {
     work: (held: MigrateLockHold) => Promise<T>,
     options: MigrateLockOptions,
   ): Promise<T> {
+    const { connection } = options;
+    if (!locks.isConfigured) {
+      throw new DeveloperError(
+        'leyyo.migrate.no-lock-store',
+        `The migrations of ${connection} need a lock store`,
+        {
+          connection,
+          hint: 'A data source without a lock of its own is locked in the lock store of @leyyo/lock, so that of several pods that start together only one runs the steps; the application attached none.',
+          fix: "Attach one at start, before the migrations run: import { locks } from '@leyyo/lock'; then locks.use(recordsLockStore({ store: 'main' })) of @leyyo/lock-records (an entity store), or locks.use(cacheLockStore('main')) of @leyyo/lock-cache (Redis). In a test: locks.use(memoryLockStore()) of @leyyo/lock-testing.",
+        },
+      );
+    }
     const leaseMs = options.leaseMs ?? MIGRATE_LEASE_MS;
     const waitMs = options.waitMs ?? MIGRATE_LEASE_WAIT_MS;
     if (!Number.isInteger(leaseMs) || leaseMs < 1000 || !Number.isInteger(waitMs) || waitMs < 0) {
@@ -65,7 +82,6 @@ class MigrateLockImpl implements MigrateLock {
         fix: 'Give leaseMs of 1000 or more and waitMs of 0 or more, whole milliseconds.',
       });
     }
-    const { connection } = options;
     const lease = await this._acquire(connection, leaseMs, waitMs);
     locks.keepAlive(lease);
     const held: MigrateLockHold = {

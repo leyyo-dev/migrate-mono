@@ -16,9 +16,10 @@ umzug) with its own history, its own CLI and its own lock (or none).
 
 **What Leyyo offers.** `@leyyo/migrate` is the engine: steps by version, files and code merged,
 the history, checksums of files, selection by `--<tech> [name]`, the tasks `<area>.migrate` and
-`<area>.seed`, and a lease for stores without a lock. Each area adds only what is its own:
-`@leyyo/sql-migrate` (SQL files, the database's lock, transactions) and `@leyyo/document-migrate`
-(TypeScript steps, a lease document).
+`<area>.seed`, and `migrateLock` on `@leyyo/lock` for stores without a lock (a lease record per
+area until 2026-12-02). Each area adds only what is its own: `@leyyo/sql-migrate` (SQL files, the
+database's lock, transactions) and `@leyyo/document-migrate` (TypeScript steps, a history
+collection).
 
 **What it brings.**
 
@@ -37,8 +38,8 @@ columnar, search, vector, time series; all of them since 2026-11-20).
 
 **Situation.** Velo runs part of its API on an edge runtime (Cloudflare Workers, Vercel Edge)
 with no file system and no process id. Its migration and seed files still have to be found,
-checked and recorded as on Node.js, and the lease of a store without a lock still has to tell two
-holders apart. Another team keeps its steps in a manifest generated at build time.
+checked and recorded as on Node.js. Another team keeps its steps in a manifest generated at build
+time.
 
 **In NestJS.** TypeORM and Prisma read their migrations from the disk (a glob of files, a
 `migrations` folder); on a runtime without one the migrations are run from somewhere else, as a
@@ -47,8 +48,9 @@ separate job.
 **What Leyyo offers.** The file steps are read through a `StepSource` (`list`, `read`). The default,
 `assetStepSource`, reads the application's assets through the asset source of `@leyyo/core`: the
 disk on Node.js, the bundled files (`app/migrations/...`, `app/seeds/...`) on an edge runtime.
-`stepFiles.useSource(...)` sets a source of the application's own. The owner of a lease is
-`<instance>:<uuid>`.
+`stepFiles.useSource(...)` sets a source of the application's own. The lock of a store without one
+is `migrateLock` on `@leyyo/lock`, whose holders the lock store tells apart by their fence, with no
+process id.
 
 ```ts
 packageAssets.useSource(new BundledAssetSource(files)); // on the edge: the steps come with it
@@ -60,11 +62,42 @@ stepFiles.useSource(manifestSource); // or a source of the application's own
 - The same steps, the same versions and the same checksums on Node.js and in a bundle; a byte
   order mark is part of the text, so a step read from the disk keeps its checksum.
 - A source is two functions, so a manifest or a key-value store needs no file system.
-- A lease works on a runtime without a process id; two holders of one instance differ by their
-  UUID.
 
 **Why it is shaped this way.** A folder is given by its parts below the assets, never as a path,
 so a source without a file system can answer it; the bundle's keys are those of the asset source
 of `@leyyo/core`, so an application bundles its steps as it bundles its other assets.
 
-**migrate-u20** migrate-t18, migrate-t19
+**migrate-u20** migrate-t18
+
+## One lock store for the migrations of every area (2026-12-02)
+
+**Situation.** Velo runs six pods that start together. Its catalog is in MongoDB, its rides in
+Cassandra, its search in Elasticsearch: none has a lock that a migration run could hold, and the
+pods' clocks drift by a few seconds.
+
+**In NestJS.** migrate-mongo and similar tools keep a lock document judged by the clock of the pod
+that wrote it, or no lock at all; two pods with skewed clocks may both run a step.
+
+**What Leyyo offers.** `migrateLock.hold(work, { connection })` takes the lock
+`migrate:<tech>/<name>` in the lock store the application attaches to `@leyyo/lock`
+(`recordsLockStore` on an entity store, `cacheLockStore` on Redis), judged by that store's clock,
+renewed while the steps run and fenced. Every area without a lock of its own uses it (the user,
+2026-12-02); an application that forgot the lock store stops before any step with
+`leyyo.migrate.no-lock-store`, whose fix names what to attach.
+
+```ts
+locks.use(recordsLockStore({ store: 'main' })); // once at start; or cacheLockStore('main')
+```
+
+**What it brings.**
+
+- One pod runs the steps, whatever the pods' clocks say; a pod that died frees the lock when its
+  lease ends.
+- One lock for seven areas and Spanner, instead of a lease record written for each store.
+- A missing lock store is a clear developer error, not a run that silently has no lock.
+
+**Why it is shaped this way.** The lock decides only who runs the steps; the history stays on the
+data source the steps change. The seven lease records each judged their time by the writing pod's
+clock and had no fence.
+
+**migrate-u26** migrate-t22, migrate-t23, migrate-t24, migrate-t25

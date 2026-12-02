@@ -1,6 +1,7 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { DeveloperError } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { locks } from '@leyyo/lock';
 import { fakeLockClock, memoryLockStore } from '@leyyo/lock-testing';
@@ -83,5 +84,34 @@ describe('the lock of the migrations on @leyyo/lock', () => {
     assert.equal(result, 'done');
     const after = await locks.tryAcquire('migrate:velo/main');
     assert.ok(after !== undefined);
+  });
+
+  test('[migrate-t25] without a lock store the run stops before any step, with a developer error that names what to attach', async () => {
+    let ran = false;
+    const error = await testTool.rejectionOf(
+      migrateLock.hold(
+        () => {
+          ran = true;
+          return Promise.resolve();
+        },
+        { connection: 'velo/main' },
+      ),
+    );
+    assert.equal((error as DeveloperError).code, 'leyyo.migrate.no-lock-store');
+    assert.equal(ran, false);
+    const fix = String((error as DeveloperError).params['fix']);
+    assert.match(fix, /@leyyo\/lock-records/);
+    assert.match(fix, /@leyyo\/lock-cache/);
+    assert.match(fix, /memoryLockStore/);
+    // Attached, the same call runs.
+    locks.use(memoryLockStore());
+    await migrateLock.hold(
+      () => {
+        ran = true;
+        return Promise.resolve();
+      },
+      { connection: 'velo/main' },
+    );
+    assert.equal(ran, true);
   });
 });

@@ -11,7 +11,6 @@ import {
   nodeAssetSource,
   OnBootstrap,
   packageAssets,
-  systemInfo,
   tasks,
   type DeveloperError,
 } from '@leyyo/core';
@@ -21,13 +20,9 @@ import {
   createStepBooks,
   migrateEngine,
   migrateHooks,
-  migrateLease,
-  MigrateLeaseLostError,
-  MigrateLockTimeoutError,
   migrateRunner,
   sqlSplitter,
   stepFiles,
-  type LeaseStore,
   type MigrateArea,
   type MigrateConnection,
   type MigrateHistoryRow,
@@ -340,136 +335,6 @@ describe('an area', () => {
       testTool.codeOf(() => stepFiles.read('migration', 'main', ['velo', 'main'], 'txt')),
       'leyyo.migrate.invalid-file',
     );
-  });
-});
-
-/** A lease in memory, as a store without a lock keeps it. */
-class FakeLeases implements LeaseStore {
-  holder: { owner: string; until: number } | undefined;
-  isRenewOff = false;
-
-  take(owner: string, until: number): Promise<boolean> {
-    if (this.holder !== undefined && this.holder.until > Date.now()) {
-      return Promise.resolve(false);
-    }
-    this.holder = { owner, until };
-    return Promise.resolve(true);
-  }
-
-  renew(owner: string, until: number): Promise<boolean> {
-    if (this.isRenewOff) {
-      return Promise.reject(new Error('the store is down'));
-    }
-    if (this.holder?.owner !== owner) {
-      return Promise.resolve(false);
-    }
-    this.holder = { owner, until };
-    return Promise.resolve(true);
-  }
-
-  release(owner: string): Promise<void> {
-    if (this.holder?.owner === owner) {
-      this.holder = undefined;
-    }
-    return Promise.resolve();
-  }
-}
-
-describe('the lease', () => {
-  test('[migrate-t12] one process holds it; another waits, then takes it once it is given up', async () => {
-    vi.useFakeTimers();
-    const leases = new FakeLeases();
-    const order: string[] = [];
-    let release = (): void => undefined;
-    const first = migrateLease.hold(
-      leases,
-      () =>
-        new Promise<void>((resolve) => {
-          order.push('first');
-          release = resolve;
-        }),
-      { connection: 'velo/main' },
-    );
-    await vi.advanceTimersByTimeAsync(0);
-    const second = migrateLease.hold(
-      leases,
-      () => {
-        order.push('second');
-        return Promise.resolve();
-      },
-      { connection: 'velo/main' },
-    );
-    await vi.advanceTimersByTimeAsync(3000);
-    testMatch.same(order, ['first']);
-    release();
-    await first;
-    await vi.advanceTimersByTimeAsync(1000);
-    await second;
-    testMatch.same(order, ['first', 'second']);
-    assert.equal(leases.holder, undefined);
-  });
-
-  test('[migrate-t13] waiting longer than waitMs fails; a lease of a dead holder is taken when its time is up', async () => {
-    vi.useFakeTimers();
-    const leases = new FakeLeases();
-    leases.holder = { owner: 'dead', until: Date.now() + 5000 };
-    const waiting = testTool.rejectionOf(
-      migrateLease.hold(leases, () => Promise.resolve(), { connection: 'velo/main', waitMs: 2000 }),
-    );
-    await vi.advanceTimersByTimeAsync(3000);
-    assert.ok((await waiting) instanceof MigrateLockTimeoutError);
-    const taken = migrateLease.hold(leases, () => Promise.resolve('ran'), {
-      connection: 'velo/main',
-    });
-    await vi.advanceTimersByTimeAsync(3000);
-    assert.equal(await taken, 'ran');
-  });
-
-  test('[migrate-t14] a lease that could not be renewed in time is lost before the next step', async () => {
-    vi.useFakeTimers();
-    vi.spyOn(Logger.prototype as unknown as Record<'warn', unknown>, 'warn', 'get').mockReturnValue(
-      vi.fn(),
-    );
-    const leases = new FakeLeases();
-    const run = migrateLease.hold(
-      leases,
-      async (held) => {
-        held.check();
-        leases.isRenewOff = true;
-        await new Promise<void>((resolve) => setTimeout(resolve, 2000));
-        held.check();
-      },
-      { connection: 'velo/main', leaseMs: 1500 },
-    );
-    const error = testTool.rejectionOf(run);
-    await vi.advanceTimersByTimeAsync(2000);
-    assert.ok((await error) instanceof MigrateLeaseLostError);
-    const short = await testTool.rejectionOf(
-      migrateLease.hold(leases, () => Promise.resolve(), { connection: 'x', leaseMs: 10 }),
-    );
-    assert.equal((short as DeveloperError).code, 'leyyo.migrate.invalid-lease');
-  });
-
-  test('[migrate-t19] the owner of a lease is the instance and a UUID, without a process id', async () => {
-    const leases = new FakeLeases();
-    const owners: string[] = [];
-    for (let index = 0; index < 2; index++) {
-      await migrateLease.hold(
-        leases,
-        () => {
-          owners.push(leases.holder?.owner ?? '');
-          return Promise.resolve();
-        },
-        { connection: 'velo/main' },
-      );
-    }
-    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-    for (const owner of owners) {
-      assert.ok(owner.startsWith(`${systemInfo.instance}:`), owner);
-      assert.match(owner.slice(systemInfo.instance.length + 1), uuid);
-    }
-    // Two holders of one instance are told apart by the UUID alone.
-    assert.notEqual(owners[0], owners[1]);
   });
 });
 

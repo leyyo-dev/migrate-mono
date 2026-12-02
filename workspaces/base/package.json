@@ -1,7 +1,7 @@
 {
   "name": "@leyyo/migrate",
-  "version": "2.0.20",
-  "description": "The shared engine of the migrations and seeds of the Leyyo data source areas: ordered steps, checksums, history, selection, tasks and a lease for stores without a lock",
+  "version": "2.0.21",
+  "description": "The shared engine of the migrations and seeds of the Leyyo data source areas: ordered steps, checksums, history, selection, tasks and a lock on @leyyo/lock for stores without one",
   "keywords": [
     "leyyo",
     "database",
@@ -56,11 +56,11 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.141",
+    "@leyyo/core": "^2.0.144",
     "@leyyo/lock": "^0.1.4"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.141",
+    "@leyyo/core": "^2.0.144",
     "@leyyo/lock": "^0.1.4",
     "@leyyo/lock-testing": "^0.1.3"
   }

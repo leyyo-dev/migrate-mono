@@ -8,13 +8,6 @@ export { migrateHooks, type MigrateHooks } from './hooks.ts';
 export {
   MIGRATE_LEASE_MS,
   MIGRATE_LEASE_WAIT_MS,
-  migrateLease,
-  type LeaseHold,
-  type LeaseOptions,
-  type LeaseStore,
-  type MigrateLease,
-} from './lease.ts';
-export {
   migrateLock,
   type MigrateLock,
   type MigrateLockHold,

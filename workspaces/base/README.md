@@ -35,16 +35,16 @@ recorded in a history on its data source. An area package gives what is its own:
 connections, how it locks one and keeps the history there, how a step runs, and the extension of
 its files.
 
-| Area       | Package                     | Steps                                         | Lock                           |
-| ---------- | --------------------------- | --------------------------------------------- | ------------------------------ |
-| sql        | `@leyyo/sql-migrate`        | `.sql` files and TypeScript                   | the database's own lock        |
-| document   | `@leyyo/document-migrate`   | TypeScript                                    | a lease document               |
-| widecolumn | `@leyyo/widecolumn-migrate` | TypeScript; `.cql` files on Cassandra         | a lease cell (`putIf`)         |
-| graphdb    | `@leyyo/graphdb-migrate`    | TypeScript; files in each database's language | a lease record (`setRecordIf`) |
-| columnar   | `@leyyo/columnar-migrate`   | `.sql` files and TypeScript                   | a lease record (`setRecordIf`) |
-| search     | `@leyyo/search-migrate`     | TypeScript                                    | a lease record; a task without |
-| vector     | `@leyyo/vector-migrate`     | TypeScript                                    | a lease marker; a task without |
-| timeseries | `@leyyo/timeseries-migrate` | TypeScript                                    | a lease record; a task without |
+| Area       | Package                     | Steps                                         | Lock                                                |
+| ---------- | --------------------------- | --------------------------------------------- | --------------------------------------------------- |
+| sql        | `@leyyo/sql-migrate`        | `.sql` files and TypeScript                   | the database's own lock; `migrateLock` on Spanner   |
+| document   | `@leyyo/document-migrate`   | TypeScript                                    | `migrateLock`                                       |
+| widecolumn | `@leyyo/widecolumn-migrate` | TypeScript; `.cql` files on Cassandra         | `migrateLock`                                       |
+| graphdb    | `@leyyo/graphdb-migrate`    | TypeScript; files in each database's language | `migrateLock`                                       |
+| columnar   | `@leyyo/columnar-migrate`   | `.sql` files and TypeScript                   | `migrateLock`                                       |
+| search     | `@leyyo/search-migrate`     | TypeScript                                    | `migrateLock`; a task on an engine without records  |
+| vector     | `@leyyo/vector-migrate`     | TypeScript                                    | `migrateLock`; a task on a store without markers    |
+| timeseries | `@leyyo/timeseries-migrate` | TypeScript                                    | `migrateLock`; a task on a database without records |
 
 The NewSQL databases (CockroachDB, YugabyteDB, TiDB, Spanner) are dialects of the sql area,
 since their connections are in its pool. Where a store has no conditional write, its area runs
@@ -139,9 +139,14 @@ third of the lease (60 s by default) and freed at the end. A pod waits up to 5 m
 that ran out or was taken fails it (`MigrateLeaseLostError`); `held.fence` rises with every holder,
 for a store that can refuse a lower one.
 
-`migrateLease.hold(store, work, { connection })` over a `LeaseStore` of the area (one record of
-the store, judged by the clocks of the pods) is being replaced: the areas move to `migrateLock`, and
-then it goes (lock-2 of leyyo/common-mono). Why one lock store and not a lease record per area:
+An application whose migrations run on such a store attaches a lock store at start; without one
+the run (at start or as a task) stops before any step with the developer error
+`leyyo.migrate.no-lock-store`, whose fix names `@leyyo/lock-records`, `@leyyo/lock-cache` and, for
+tests, `memoryLockStore()` of `@leyyo/lock-testing`.
+
+`migrateLease.hold(store, work, { connection })` over a `LeaseStore` of each area (one record of
+the store, judged by the clocks of the pods) was removed on 2026-12-02, once every area had moved
+to `migrateLock` (lock-2 of leyyo/common-mono). Why one lock store and not a lease record per area:
 the seven copies each judged their lease by the clock of the pod that wrote it, so pods with
 skewed clocks could both hold one, and none had a fence; the lock has no record of its own to stay
 next to (the history is written by the steps, the lock only decides who runs them).
