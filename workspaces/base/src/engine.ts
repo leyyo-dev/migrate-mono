@@ -119,7 +119,20 @@ class MigrateEngineImpl implements MigrateEngine {
         if (history.has(step.version)) {
           continue;
         }
-        const durationMs = await session.apply(step);
+        let durationMs: number;
+        try {
+          durationMs = await session.apply(step);
+        } catch (e) {
+          // The error of the database names no step; this line does (nvl-t669). The error itself
+          // goes on as it is, so its class still decides the answer.
+          log.error('Step failed', e, {
+            ...fields,
+            version: step.version,
+            name: step.name,
+            origin: step.origin,
+          });
+          throw e;
+        }
         applied.push({ version: step.version, name: step.name, durationMs });
         log.info('Step applied', { ...fields, version: step.version, name: step.name, durationMs });
       }

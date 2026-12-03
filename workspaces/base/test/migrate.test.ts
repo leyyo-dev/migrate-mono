@@ -179,6 +179,34 @@ describe('the engine', () => {
     assert.equal(warn.mock.calls[0]?.[0], 'An applied step no longer exists');
   });
 
+  test('[migrate-t28] a failing step is logged with its version, name and file, and its error goes on', async () => {
+    const store = new FakeStore();
+    const target = new FakeTarget('velo', 'main', store);
+    const broken: MigrateStep<FakeStore> = {
+      ...step(3),
+      name: 'stock_and_broken',
+      origin: 'V003__stock_and_broken.txt',
+      run: () => Promise.reject(new TypeError('relation "bikes_missing" does not exist')),
+    };
+    const error = vi.fn();
+    vi.spyOn(
+      Logger.prototype as unknown as Record<'error', unknown>,
+      'error',
+      'get',
+    ).mockReturnValue(error);
+    const failure = await testTool.rejectionOf(
+      migrateEngine.run(target, 'migration', [step(1), broken]),
+    );
+    assert.ok(failure instanceof TypeError);
+    testMatch.same(store.done, ['1']);
+    assert.equal(error.mock.calls[0]?.[0], 'Step failed');
+    testMatch.like(error.mock.calls[0][2], {
+      version: 3,
+      name: 'stock_and_broken',
+      origin: 'V003__stock_and_broken.txt',
+    });
+  });
+
   test('[migrate-t8] arguments pick connections by type and name; other forms are refused', () => {
     const attached = [
       { tech: 'mongodb', name: 'main' },
