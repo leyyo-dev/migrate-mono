@@ -1,0 +1,4 @@
+{
+  "leyyo.migrate.MigrateLeaseLostError": "2.0.0",
+  "leyyo.migrate.MigrateLockTimeoutError": "2.0.0"
+}
