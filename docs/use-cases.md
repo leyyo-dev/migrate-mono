@@ -80,13 +80,13 @@ that wrote it, or no lock at all; two pods with skewed clocks may both run a ste
 
 **What Leyyo offers.** `migrateLock.hold(work, { connection })` takes the lock
 `migrate:<tech>/<name>` in the lock store the application attaches to `@leyyo/lock`
-(`recordsLockStore` on an entity store, `cacheLockStore` on Redis), judged by that store's clock,
+(`LockRecords` on a record store, `LockCache` on Redis), judged by that store's clock,
 renewed while the steps run and fenced. Every area without a lock of its own uses it (the user,
 2026-12-02); an application that forgot the lock store stops before any step with
 `leyyo.migrate.no-lock-store`, whose fix names what to attach.
 
 ```ts
-locks.use(recordsLockStore({ store: 'main' })); // once at start; or cacheLockStore('main')
+LockRecords.create().configure({ store: 'main' }).attach(); // once at start; or LockCache.create().configure({ cache: 'main' }).attach()
 ```
 
 **What it brings.**

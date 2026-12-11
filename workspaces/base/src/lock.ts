@@ -41,7 +41,7 @@ export interface MigrateLockHold {
 
 /**
  * The lock of a data source's migrations on `@leyyo/lock`, for stores without a lock of their own:
- * the lock store the application attaches (`locks.use(...)`) holds it, judged by the clock of that
+ * the lock store `main` the application attaches (`LockRecords`, `LockCache`) holds it, judged by the clock of that
  * store, with a fence for every holder. It replaced `migrateLease` and the `LeaseStore` of each
  * area (2026-12-02).
  */
@@ -68,7 +68,7 @@ class MigrateLockImpl implements MigrateLock {
         {
           connection,
           hint: 'A data source without a lock of its own is locked in the lock store of @leyyo/lock, so that of several pods that start together only one runs the steps; the application attached none.',
-          fix: "Attach one at start, before the migrations run: import { locks } from '@leyyo/lock'; then locks.use(recordsLockStore({ store: 'main' })) of @leyyo/lock-records (an entity store), or locks.use(cacheLockStore('main')) of @leyyo/lock-cache (Redis). In a test: locks.use(memoryLockStore()) of @leyyo/lock-testing.",
+          fix: "Attach one at start, before the migrations run: LockRecords.create().configure({ store: 'main' }).attach() of @leyyo/lock-records (a record store), or LockCache.create().configure({ cache: 'main' }).attach() of @leyyo/lock-cache (Redis). In a test: locks.attachMemory() of @leyyo/lock.",
         },
       );
     }

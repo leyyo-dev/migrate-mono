@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { DeveloperError } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { locks } from '@leyyo/lock';
-import { fakeLockClock, memoryLockStore } from '@leyyo/lock-testing';
+import { fakeLockClock } from '@leyyo/lock-testing';
 import { migrateLock, MigrateLeaseLostError, MigrateLockTimeoutError } from '@leyyo/migrate';
 
 afterEach(() => {
@@ -13,7 +13,7 @@ afterEach(() => {
 
 describe('the lock of the migrations on @leyyo/lock', () => {
   test('[migrate-t22] of two pods that ask at once, one holds it; the other gets it once it is freed', async () => {
-    locks.use(memoryLockStore());
+    locks.attachMemory();
     const ran: string[] = [];
     let free = (): void => undefined;
     const pods = ['pod-a', 'pod-b'].map((pod) =>
@@ -49,7 +49,7 @@ describe('the lock of the migrations on @leyyo/lock', () => {
 
   test('[migrate-t23] a lease that ran out by the store clock and was taken stops the next step', async () => {
     const clock = fakeLockClock(1_000_000);
-    locks.use(memoryLockStore({ clock }));
+    locks.attachMemory('main', { clock });
     const steps: string[] = [];
     const run = migrateLock.hold(
       async (held) => {
@@ -69,7 +69,7 @@ describe('the lock of the migrations on @leyyo/lock', () => {
   });
 
   test('[migrate-t24] the lease is renewed while the steps run, so no other pod takes it', async () => {
-    locks.use(memoryLockStore());
+    locks.attachMemory();
     const result = await migrateLock.hold(
       async (held) => {
         // Twice the lease: without the renewals another pod would take it.
@@ -102,9 +102,9 @@ describe('the lock of the migrations on @leyyo/lock', () => {
     const fix = String((error as DeveloperError).params['fix']);
     assert.match(fix, /@leyyo\/lock-records/);
     assert.match(fix, /@leyyo\/lock-cache/);
-    assert.match(fix, /memoryLockStore/);
+    assert.match(fix, /attachMemory/);
     // Attached, the same call runs.
-    locks.use(memoryLockStore());
+    locks.attachMemory();
     await migrateLock.hold(
       () => {
         ran = true;

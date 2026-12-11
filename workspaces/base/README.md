@@ -132,7 +132,7 @@ migrateRunner.defineTasks(documentArea);
 A target (`MigrateTarget`) holds the lock of its source while the engine works, reads the history
 and applies a step (in a transaction where the store has one). A store without a lock of its own
 uses `migrateLock.hold(work, { connection })` on `@leyyo/lock`: the lock `migrate:<connection>` in
-the lock store the application attaches (`locks.use(recordsLockStore({ store: 'main' }))` of
+the lock store the application attaches (`LockRecords.create().configure({ store: 'main' }).attach()` of
 `@leyyo/lock-records`, or `@leyyo/lock-cache` on Redis), judged by that store's clock, renewed every
 third of the lease (60 s by default) and freed at the end. A pod waits up to 5 minutes
 (`MigrateLockTimeoutError`); `held.check()` before every step asks the lock store, and a lease
@@ -142,7 +142,7 @@ for a store that can refuse a lower one.
 An application whose migrations run on such a store attaches a lock store at start; without one
 the run (at start or as a task) stops before any step with the developer error
 `leyyo.migrate.no-lock-store`, whose fix names `@leyyo/lock-records`, `@leyyo/lock-cache` and, for
-tests, `memoryLockStore()` of `@leyyo/lock-testing`.
+tests, `locks.attachMemory()` of `@leyyo/lock`.
 
 `migrateLease.hold(store, work, { connection })` over a `LeaseStore` of each area (one record of
 the store, judged by the clocks of the pods) was removed on 2026-12-02, once every area had moved
