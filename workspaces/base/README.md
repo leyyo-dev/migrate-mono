@@ -129,6 +129,10 @@ export const documentArea: MigrateArea<DocumentBase, DocumentBase> = {
 migrateRunner.defineTasks(documentArea);
 ```
 
+The books of `createStepBooks` register their `$testReset` with `testResets` of `@leyyo/core`
+(`leyyo.migrate.<area>.steps`), so the steps a test app defines go with its stop and a later app may
+define the same versions (migrate-t30).
+
 A target (`MigrateTarget`) holds the lock of its source while the engine works, reads the history
 and applies a step (in a transaction where the store has one). A store without a lock of its own
 uses `migrateLock.hold(work, { connection })` on `@leyyo/lock`: the lock `migrate:<connection>` in

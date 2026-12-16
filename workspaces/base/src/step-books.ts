@@ -1,4 +1,4 @@
-import { DeveloperError, EnvironmentItems, type Environment } from '@leyyo/core';
+import { DeveloperError, EnvironmentItems, type Environment, testResets } from '@leyyo/core';
 import type {
   MigrateKind,
   MigrateStep,
@@ -99,13 +99,15 @@ class StepBook<D, S> {
  * Makes the books of the steps written in code of an area: each area keeps its own (`migrations`
  * and `seeds` of `@leyyo/sql-migrate`, `documentMigrations` and `documentSeeds` of
  * `@leyyo/document-migrate`), so a step names a connection of its own area. A factory: every area
- * needs its own state (the leyyo `sty.2.5.2`).
+ * needs its own state (the leyyo `sty.2.5.2`). Their `$testReset` is registered with `testResets`
+ * (`leyyo.migrate.<area>.steps`), so a test app's steps go with its stop and a later one may define
+ * the same versions.
  */
 export function createStepBooks<D>(area: string): {
   readonly migrations: Migrations<D>;
   readonly seeds: Seeds<D>;
 } {
-  return {
+  const books = {
     migrations: new StepBook<D, MigrationSpec<D>>(
       area,
       'migration',
@@ -133,4 +135,9 @@ export function createStepBooks<D>(area: string): {
       }),
     ),
   };
+  testResets.register(`leyyo.migrate.${area}.steps`, () => {
+    books.migrations.$testReset();
+    books.seeds.$testReset();
+  });
+  return books;
 }

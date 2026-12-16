@@ -12,6 +12,7 @@ import {
   OnBootstrap,
   packageAssets,
   tasks,
+  testResets,
   type DeveloperError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -225,6 +226,27 @@ describe('the engine', () => {
       testTool.codeOf(() => migrateEngine.select(attached, ['--couchbase'], 'test.migrate')),
       'leyyo.migrate.unknown-connection',
     );
+  });
+});
+
+describe('the books of the steps', () => {
+  test('[migrate-t30] go with the test resets, so the same version may be defined again (migrate-1)', async () => {
+    const books = createStepBooks<FakeStore>('reset-check');
+    const spec = { connection: 'main', version: 1, name: 'first', up: () => Promise.resolve() };
+    books.migrations.define(spec);
+    books.seeds.define({
+      connection: 'main',
+      environments: ['test'],
+      version: 1,
+      name: 'first',
+      run: () => Promise.resolve(),
+    });
+    assert.ok(testResets.names.includes('leyyo.migrate.reset-check.steps'));
+    await testResets.$testRun();
+    assert.equal(books.migrations.list('main').length, 0);
+    assert.equal(books.seeds.list('main', 'test').length, 0);
+    books.migrations.define(spec);
+    assert.equal(books.migrations.list('main').length, 1);
   });
 });
 
