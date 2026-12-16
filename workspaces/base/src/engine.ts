@@ -3,7 +3,9 @@ import type {
   MigrateApplied,
   MigrateConnection,
   MigrateKind,
+  MigratePending,
   MigrateReport,
+  MigrateRunOptions,
   MigrateStep,
   MigrateTarget,
 } from './types.ts';
@@ -27,7 +29,8 @@ export interface MigrateEngine {
   ): MigrateStep<D>[];
   /**
    * Applies the steps the history lacks, in order, under the source's lock; a step in the
-   * history that no longer exists is logged as a warning.
+   * history that no longer exists is logged as a warning. A dry run (`isDryRun`) checks the same
+   * and lists the pending steps instead of applying them.
    * @throws {DeveloperError} `leyyo.migrate.changed-checksum` for a file step whose text changed
    * after it was applied; nothing is applied then.
    */
@@ -35,6 +38,7 @@ export interface MigrateEngine {
     target: MigrateTarget<D>,
     kind: MigrateKind,
     steps: readonly MigrateStep<D>[],
+    options?: MigrateRunOptions,
   ): Promise<MigrateReport>;
   /**
    * The sources a task names with its arguments, `--<tech> [name]` repeated: the source `name`
@@ -82,9 +86,11 @@ class MigrateEngineImpl implements MigrateEngine {
     target: MigrateTarget<D>,
     kind: MigrateKind,
     steps: readonly MigrateStep<D>[],
+    options: MigrateRunOptions = {},
   ): Promise<MigrateReport> {
     const fields = { area: target.area, tech: target.tech, connection: target.name, kind };
     const applied: MigrateApplied[] = [];
+    const pending: MigratePending[] = [];
     await target.locked(async (session) => {
       const history = new Map(
         (await session.applied()).filter((r) => r.kind === kind).map((r) => [r.version, r]),
@@ -119,6 +125,16 @@ class MigrateEngineImpl implements MigrateEngine {
         if (history.has(step.version)) {
           continue;
         }
+        if (options.isDryRun === true) {
+          pending.push({ version: step.version, name: step.name, origin: step.origin });
+          log.info('Step pending', {
+            ...fields,
+            version: step.version,
+            name: step.name,
+            origin: step.origin,
+          });
+          continue;
+        }
         let durationMs: number;
         try {
           durationMs = await session.apply(step);
@@ -137,7 +153,14 @@ class MigrateEngineImpl implements MigrateEngine {
         log.info('Step applied', { ...fields, version: step.version, name: step.name, durationMs });
       }
     });
-    return { area: target.area, connection: target.name, tech: target.tech, kind, applied };
+    return {
+      area: target.area,
+      connection: target.name,
+      tech: target.tech,
+      kind,
+      applied,
+      ...(options.isDryRun === true ? { pending } : {}),
+    };
   }
 
   select<T extends MigrateConnection>(

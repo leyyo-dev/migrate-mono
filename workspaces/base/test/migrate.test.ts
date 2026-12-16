@@ -158,6 +158,45 @@ describe('the engine', () => {
     testMatch.same(store.done, ['1', '2', '3']);
   });
 
+  test('[migrate-t31] a dry run lists the steps the history lacks and applies nothing', async () => {
+    const store = new FakeStore();
+    const target = new FakeTarget('velo', 'main', store);
+    await migrateEngine.run(target, 'migration', [step(1)]);
+    const steps = [step(1), step(2), { ...step(3), origin: 'V003__c.txt', checksum: 'c' }];
+    const dry = await migrateEngine.run(target, 'migration', steps, { isDryRun: true });
+    testMatch.same(dry.applied, []);
+    testMatch.same(dry.pending, [
+      { version: 2, name: 'step-2', origin: 'code' },
+      { version: 3, name: 'step-3', origin: 'V003__c.txt' },
+    ]);
+    testMatch.same(store.done, ['1']);
+    assert.equal(store.history.length, 1);
+    // A run says nothing of pending steps; a dry run still refuses a changed file.
+    const real = await migrateEngine.run(target, 'migration', steps);
+    assert.equal(real.pending, undefined);
+    const changed = await testTool.rejectionOf(
+      migrateEngine.run(target, 'migration', [{ ...step(3), checksum: 'other' }], {
+        isDryRun: true,
+      }),
+    );
+    assert.equal((changed as DeveloperError).code, 'leyyo.migrate.changed-checksum');
+  });
+
+  test('[migrate-t32] --dry-run of a task is no connection: the runner lists the pending steps of each', async () => {
+    const main = attach('velo');
+    write('migrations/velo/main/V001__from_file.txt', 'bikes');
+    const all = await migrateRunner.run(area, 'migration', ['--dry-run']);
+    testMatch.same(
+      all.map((r) => [r.connection, r.pending?.map((p) => p.name)]),
+      [['main', ['from_file']]],
+    );
+    const named = await migrateRunner.run(area, 'migration', ['--velo', 'main', '--dry-run']);
+    assert.equal(named[0]?.pending?.length, 1);
+    testMatch.same(main.history, []);
+    await migrateRunner.run(area, 'migration');
+    testMatch.same((await migrateRunner.run(area, 'migration', ['--dry-run']))[0]?.pending, []);
+  });
+
   test('[migrate-t7] a version given twice, a changed file and a step gone are told apart', async () => {
     const target = new FakeTarget('velo', 'main', new FakeStore());
     assert.equal(

@@ -8,6 +8,9 @@ import type {
   MigrateStep,
 } from './types.ts';
 
+/** The argument of a task that lists the pending steps and applies nothing. */
+const DRY_RUN = '--dry-run';
+
 /** Runs the migrations and the seeds of an area on its attached connections. */
 export interface MigrateRunner {
   /**
@@ -16,7 +19,8 @@ export interface MigrateRunner {
    * steps. Seeds are those of `DEPLOY_ENV` (`deployment.environment` of `@leyyo/core`, so a
    * process that states neither `DEPLOY_ENV` nor `NODE_ENV` runs those of `production`, never the
    * development seeds). The connections run one
-   * after another; each holds its lock while it runs.
+   * after another; each holds its lock while it runs. With `--dry-run` among `args` nothing is
+   * applied: the pending steps are logged (`Step pending`) and listed in the reports (`pending`).
    * @throws {DeveloperError} `leyyo.migrate.invalid-args`, `leyyo.migrate.unknown-connection`,
    * `leyyo.migrate.duplicate-version`, `leyyo.migrate.changed-checksum`,
    * `leyyo.migrate.invalid-file` and the developer errors of the area.
@@ -45,9 +49,10 @@ class MigrateRunnerImpl implements MigrateRunner {
     // environment runs the seeds of production, not the development seeds (review 2, 06b-49).
     const environment = kind === 'seed' ? deployment.environment : undefined;
     const attached = area.connections();
+    const isDryRun = args.includes(DRY_RUN);
     const selected = migrateEngine.select(
       attached,
-      args,
+      args.filter((a) => a !== DRY_RUN),
       `${area.area}.${kind === 'seed' ? 'seed' : 'migrate'}`,
     );
     const reports: MigrateReport[] = [];
@@ -56,7 +61,7 @@ class MigrateRunnerImpl implements MigrateRunner {
       if (selected === undefined && steps.length === 0) {
         continue;
       }
-      reports.push(await migrateEngine.run(area.target(connection), kind, steps));
+      reports.push(await migrateEngine.run(area.target(connection), kind, steps, { isDryRun }));
     }
     return reports;
   }
@@ -64,14 +69,14 @@ class MigrateRunnerImpl implements MigrateRunner {
   defineTasks<D, C extends MigrateConnection>(area: MigrateArea<D, C>): void {
     tasks.define({
       name: `${area.area}.migrate`,
-      description: `Applies the pending migrations of the ${area.area} connections: --<tech> [name] for one (main without a name), none for all`,
+      description: `Applies the pending migrations of the ${area.area} connections: --<tech> [name] for one (main without a name), none for all; --dry-run lists them and applies nothing`,
       run: async (args) => {
         await this.run(area, 'migration', args);
       },
     });
     tasks.define({
       name: `${area.area}.seed`,
-      description: `Applies the pending seeds of DEPLOY_ENV on the ${area.area} connections: --<tech> [name] for one (main without a name), none for all`,
+      description: `Applies the pending seeds of DEPLOY_ENV on the ${area.area} connections: --<tech> [name] for one (main without a name), none for all; --dry-run lists them and applies nothing`,
       run: async (args) => {
         await this.run(area, 'seed', args);
       },

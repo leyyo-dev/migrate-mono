@@ -99,6 +99,24 @@ export interface MigrateApplied {
   readonly durationMs: number;
 }
 
+/** A step a dry run found the history lacks: what a run would apply. */
+export interface MigratePending {
+  readonly version: number;
+  readonly name: string;
+  /** Where it comes from: the file path, or `code`. */
+  readonly origin: string;
+}
+
+/** How the engine runs the steps of a source. */
+export interface MigrateRunOptions {
+  /**
+   * Applies nothing: the steps are checked against the history as a run does (a changed checksum
+   * fails, a step that no longer exists is warned about) and the pending ones are listed in the
+   * report. The lock of the source is still taken, and the history is created when it is missing.
+   */
+  readonly isDryRun?: boolean;
+}
+
 /** What one run did on one connection. */
 export interface MigrateReport {
   /** The area (`sql`, `document`). */
@@ -110,6 +128,8 @@ export interface MigrateReport {
   readonly kind: MigrateKind;
   /** The steps applied by this run, in order; empty when everything was applied before. */
   readonly applied: readonly MigrateApplied[];
+  /** Of a dry run only: the steps the history lacks, in order; `applied` is then empty. */
+  readonly pending?: readonly MigratePending[];
 }
 
 /** A connection of an area, as the engine selects it. */

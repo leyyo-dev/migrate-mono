@@ -71,6 +71,12 @@ Server (`GO`) and Oracle (`/`).
   (`leyyo run sql.migrate`, `leyyo migrate document`); seeds are those of `DEPLOY_ENV`
   (`deployment.environment` of `@leyyo/core`): a process that states neither `DEPLOY_ENV` nor
   `NODE_ENV` runs the seeds of `production`, never the development seeds (migrate-t21).
+- **Pending steps, a dry run.** `--dry-run` among the arguments of a task
+  (`leyyo run sql.migrate --dry-run`, with or without connections) applies nothing: every step the
+  history lacks is logged (`Step pending`, with its version, name and file) and listed in the
+  report (`MigrateReport.pending`; `migrateEngine.run(target, kind, steps, { isDryRun: true })`).
+  It checks what a run checks (a changed file fails it), takes the lock of the source and creates
+  the history when it is missing (migrate-t31, migrate-t32).
 - **Start.** Each area has its own `*_MIGRATE_ON_START` and `*_SEED_ON_START`; the seed hosts take
   `migrateHooks.seedHook(...)`, so they run after every other bootstrap hook but each other.
 
