@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.29 (2026-12-16)
+
+Splitter: Firebird PSQL modules and isql SET TERM
+
 ## 2.0.28 (2026-12-16)
 
 Publish a seed scope while seeds run

@@ -8,10 +8,17 @@
  * PROCEDURE | FUNCTION | PACKAGE | TRIGGER | TYPE`) ends at a line holding only `/`, as in
  * SQL*Plus, and keeps its `END;`.
  *
+ * On Firebird a PSQL module (`EXECUTE BLOCK`, `CREATE [OR ALTER] | RECREATE | ALTER  PROCEDURE |
+ * FUNCTION | TRIGGER | PACKAGE [BODY]`) keeps the `;` of its declarations after `AS` and ends at the
+ * `;` right after the `END` of its body; an `END` there is never `END IF` or the like. isql's
+ * `SET TERM <new> <old>` is read too: it is not sent, and while a terminator other than `;` is set a
+ * statement ends at that terminator only.
+ *
  * On MySQL, TiDB, Spanner and on the columnar databases whose strings take backslash escapes (ClickHouse,
  * BigQuery, Databricks) a quote after a backslash belongs to the string.
  *
- * Limits: MySQL's `DELIMITER` is not read; BigQuery's triple-quoted strings (`'''...'''`) are read
+ * Limits: MySQL's `DELIMITER` is not read; Oracle's and Firebird's q-strings (`q'{...}'`) are
+ * read as plain quotes; BigQuery's triple-quoted strings (`'''...'''`) are read
  * as single quotes; a block whose own words open or close blocks in other ways (`END` as a bare
  * column name, `IF ... END IF` outside `BEGIN`) may be split wrongly. Such a step is written in
  * code instead (`migrations.define`), where each statement is one `execute`.
@@ -29,6 +36,9 @@ const PLSQL_UNIT =
   /^(declare|begin|create\s+(or\s+replace\s+)?((editionable|noneditionable)\s+)?(procedure|function|package|trigger|type))\b/i;
 const NOT_A_BLOCK = new Set(['transaction', 'tran', 'work', 'deferred', 'immediate', 'exclusive']);
 const KEEPS_BLOCK = new Set(['if', 'loop', 'while', 'repeat', 'for']);
+const PSQL_MODULE =
+  /^(execute\s+block|(create(\s+or\s+alter)?|recreate|alter)\s+(procedure|function|trigger|package(\s+body)?))\b/i;
+
 /** The databases whose strings take backslash escapes. */
 const BACKSLASH_TECHS = new Set([
   'mysql',
@@ -43,9 +53,23 @@ class SqlSplitterImpl implements SqlSplitter {
   split(text: string, tech: string): string[] {
     const statements: string[] = [];
     const isOracle = tech === 'oracle';
+    const isFirebird = tech === 'firebird';
     let start = 0;
     let depth = 0;
     let index = 0;
+    // Firebird: the terminator of `SET TERM`, whether the statement passed an `AS` outside blocks,
+    // the openers of the blocks and where the last `BEGIN ... END` at the top ended.
+    let terminator = ';';
+    let isAfterAs = false;
+    const openers: string[] = [];
+    let bodyEnd = -1;
+    const restart = (at: number): void => {
+      start = at;
+      depth = 0;
+      isAfterAs = false;
+      openers.length = 0;
+      bodyEnd = -1;
+    };
     const push = (end: number, dropSemicolon: boolean): void => {
       let statement = text.slice(start, end).trim();
       if (dropSemicolon && statement.endsWith(';')) {
@@ -70,6 +94,25 @@ class SqlSplitterImpl implements SqlSplitter {
           continue;
         }
       }
+      if (isFirebird && !this._hasCode(text.slice(start, index))) {
+        // `SET TERM ^ ;` (or `^;`): an isql command ending at the current terminator, not sent.
+        const term = new RegExp(
+          `^set\\s+term\\s+(\\S+?)\\s*${this._escaped(terminator)}`,
+          'i',
+        ).exec(text.slice(index));
+        if (term?.[1] !== undefined) {
+          terminator = term[1];
+          index += term[0].length;
+          restart(index);
+          continue;
+        }
+      }
+      if (terminator !== ';' && text.startsWith(terminator, index)) {
+        push(index, false);
+        index += terminator.length;
+        restart(index);
+        continue;
+      }
       if (char === '-' && next === '-') {
         index = this._skipTo(text, index, '\n');
         continue;
@@ -86,7 +129,7 @@ class SqlSplitterImpl implements SqlSplitter {
         index = this._skipQuoted(text, index, ']', false);
         continue;
       }
-      if (char === '$' && !isOracle) {
+      if (char === '$' && !isOracle && !isFirebird) {
         const tag = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(text.slice(index));
         if (tag !== null && !/[A-Za-z0-9_]/.test(text[index - 1] ?? ' ')) {
           index = this._skipTo(text, index + tag[0].length, tag[0]);
@@ -95,22 +138,44 @@ class SqlSplitterImpl implements SqlSplitter {
       }
       if (/[A-Za-z_]/.test(char) && !/[A-Za-z0-9_$#]/.test(text[index - 1] ?? ' ')) {
         const word = /^[A-Za-z_][A-Za-z0-9_$#]*/.exec(text.slice(index))?.[0] ?? char;
-        depth = this._depthAfter(word.toLowerCase(), depth, text, index + word.length);
+        const lower = word.toLowerCase();
+        const after = this._depthAfter(lower, depth, text, index + word.length, isFirebird);
+        if (after > depth) {
+          openers.push(lower);
+        } else if (after < depth && openers.pop() === 'begin' && after === 0) {
+          bodyEnd = index + word.length;
+        }
+        if (lower === 'as' && depth === 0) {
+          isAfterAs = true;
+        }
+        depth = after;
         index += word.length;
         continue;
       }
-      if (char === ';' && depth === 0 && !(isOracle && this._isPlsql(text.slice(start, index)))) {
+      if (
+        char === ';' &&
+        terminator === ';' &&
+        depth === 0 &&
+        !(isOracle && this._isPlsql(text.slice(start, index))) &&
+        !(isFirebird && this._isInPsqlHead(text, start, index, isAfterAs, bodyEnd))
+      ) {
         push(index + 1, true);
-        start = index + 1;
+        restart(index + 1);
       }
       index += 1;
     }
-    push(text.length, !(isOracle && this._isPlsql(text.slice(start))));
+    push(text.length, terminator === ';' && !(isOracle && this._isPlsql(text.slice(start))));
     return statements;
   }
 
   /** The block depth after a word: `BEGIN` and `CASE` open a block, `END` closes one. */
-  private _depthAfter(word: string, depth: number, text: string, after: number): number {
+  private _depthAfter(
+    word: string,
+    depth: number,
+    text: string,
+    after: number,
+    isFirebird: boolean,
+  ): number {
     const following = /^\s*([A-Za-z_]+|;|$)/.exec(text.slice(after))?.[1]?.toLowerCase() ?? '';
     if (word === 'begin') {
       // `BEGIN;`, `BEGIN TRANSACTION` and the like start a transaction, not a block.
@@ -121,7 +186,8 @@ class SqlSplitterImpl implements SqlSplitter {
     if (word === 'case') {
       return depth + 1;
     }
-    if (word === 'end' && depth > 0 && !KEEPS_BLOCK.has(following)) {
+    // PSQL has no `END IF` or `END LOOP`: the `IF` after an `END` starts the next statement.
+    if (word === 'end' && depth > 0 && (isFirebird || !KEEPS_BLOCK.has(following))) {
       return depth - 1;
     }
     return depth;
@@ -130,6 +196,28 @@ class SqlSplitterImpl implements SqlSplitter {
   /** Whether a statement is a PL/SQL unit, which only a `/` line ends. */
   private _isPlsql(statement: string): boolean {
     return PLSQL_UNIT.test(this._withoutLeadingComments(statement));
+  }
+
+  /**
+   * Whether a `;` at `index` is inside a Firebird PSQL module: after its `AS` (a declaration) and
+   * not right after the `END` of its body.
+   */
+  private _isInPsqlHead(
+    text: string,
+    start: number,
+    index: number,
+    isAfterAs: boolean,
+    bodyEnd: number,
+  ): boolean {
+    if (!isAfterAs || !PSQL_MODULE.test(this._withoutLeadingComments(text.slice(start, index)))) {
+      return false;
+    }
+    return bodyEnd < 0 || this._hasCode(text.slice(bodyEnd, index));
+  }
+
+  /** `text` as a regular expression that matches it literally. */
+  private _escaped(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
   /** Whether a statement has more than comments and blanks. */

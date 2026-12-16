@@ -653,4 +653,53 @@ describe('statements of a SQL file', () => {
       ],
     );
   });
+
+  test('[migrate-t37] a Firebird PSQL module keeps the semicolons of its declarations and its body', () => {
+    const psql = [
+      'CREATE TABLE t (id integer);',
+      'ALTER TRIGGER old_tr INACTIVE;',
+      'CREATE OR ALTER PROCEDURE p (a integer) RETURNS (b integer) AS',
+      '  DECLARE VARIABLE n integer = 1;',
+      "  DECLARE VARIABLE c varchar(8) = CASE WHEN 1 = 1 THEN 'x;' END;",
+      'BEGIN',
+      '  IF (a > 0) THEN BEGIN b = a; END',
+      '  IF (a < 0) THEN b = -a;',
+      '  SUSPEND;',
+      'END;',
+      'EXECUTE BLOCK AS DECLARE x integer; BEGIN x = 1; END;',
+      'INSERT INTO t VALUES (1);',
+    ].join('\n');
+    testMatch.same(sqlSplitter.split(psql, 'firebird'), [
+      'CREATE TABLE t (id integer)',
+      'ALTER TRIGGER old_tr INACTIVE',
+      "CREATE OR ALTER PROCEDURE p (a integer) RETURNS (b integer) AS\n  DECLARE VARIABLE n integer = 1;\n  DECLARE VARIABLE c varchar(8) = CASE WHEN 1 = 1 THEN 'x;' END;\nBEGIN\n  IF (a > 0) THEN BEGIN b = a; END\n  IF (a < 0) THEN b = -a;\n  SUSPEND;\nEND",
+      'EXECUTE BLOCK AS DECLARE x integer; BEGIN x = 1; END',
+      'INSERT INTO t VALUES (1)',
+    ]);
+    // `RDB$` names are words, not dollar quotes.
+    testMatch.same(sqlSplitter.split('SELECT 1 FROM RDB$DATABASE; SELECT 2;', 'firebird'), [
+      'SELECT 1 FROM RDB$DATABASE',
+      'SELECT 2',
+    ]);
+  });
+
+  test('[migrate-t38] isql SET TERM changes the terminator on Firebird and is not sent', () => {
+    const script = [
+      'SET TERM ^ ;',
+      'CREATE TRIGGER tr FOR t BEFORE INSERT AS',
+      '  DECLARE VARIABLE n integer;',
+      "BEGIN NEW.note = 'a^b;'; END^",
+      'CREATE TABLE u (id integer)^',
+      'SET TERM ; ^',
+      'INSERT INTO t VALUES (1);',
+      'SET TERM !!;',
+      'EXECUTE BLOCK AS BEGIN END!!',
+    ].join('\n');
+    testMatch.same(sqlSplitter.split(script, 'firebird'), [
+      "CREATE TRIGGER tr FOR t BEFORE INSERT AS\n  DECLARE VARIABLE n integer;\nBEGIN NEW.note = 'a^b;'; END",
+      'CREATE TABLE u (id integer)',
+      'INSERT INTO t VALUES (1)',
+      'EXECUTE BLOCK AS BEGIN END',
+    ]);
+  });
 });
