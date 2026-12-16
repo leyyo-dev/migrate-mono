@@ -14,6 +14,7 @@ export {
   type MigrateLockOptions,
 } from './lock.ts';
 export { migrateRunner, type MigrateRunner } from './runner.ts';
+export { seedScope, type SeedScope, type SeedStepInfo } from './seed-scope.ts';
 export { sqlSplitter, type SqlSplitter } from './sql-splitter.ts';
 export { assetStepSource, type StepSource, type StepSourceFile } from './step-source.ts';
 export { createStepBooks } from './step-books.ts';

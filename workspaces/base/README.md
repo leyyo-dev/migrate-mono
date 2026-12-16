@@ -77,6 +77,13 @@ Server (`GO`) and Oracle (`/`).
   report (`MigrateReport.pending`; `migrateEngine.run(target, kind, steps, { isDryRun: true })`).
   It checks what a run checks (a changed file fails it), takes the lock of the source and creates
   the history when it is missing (migrate-t31, migrate-t32).
+- **Seed scope.** Every seed step runs inside `seedScope` (an `AsyncLocalStorage`): its code,
+  and what it calls, sees `seedScope.isActive` and `seedScope.step` (area, connection, version,
+  name); a migration and the code around a run do not (migrate-t33, migrate-t34). The scope is
+  also on `globalThis` under `Symbol.for('@leyyo/migrate/seed-scope')`, so a package reads it by
+  its shape (`{ isActive }`) without depending on this one: the repositories of `@leyyo/entity`
+  take the id a seed gives a new record there, the reserved UUIDs of `@leyyo/util-uuid`
+  (`SYSTEM_USER = uuidTool.reserved(1)`) included, and refuse a reserved one everywhere else.
 - **Start.** Each area has its own `*_MIGRATE_ON_START` and `*_SEED_ON_START`; the seed hosts take
   `migrateHooks.seedHook(...)`, so they run after every other bootstrap hook but each other.
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.28 (2026-12-16)
+
+Publish a seed scope while seeds run
+
 ## 2.0.27 (2026-12-16)
 
 A dry run of the migrate tasks lists the pending steps and applies nothing (migrate-27)

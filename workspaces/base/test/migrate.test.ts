@@ -22,6 +22,7 @@ import {
   migrateEngine,
   migrateHooks,
   migrateRunner,
+  seedScope,
   sqlSplitter,
   stepFiles,
   type MigrateArea,
@@ -180,6 +181,63 @@ describe('the engine', () => {
       }),
     );
     assert.equal((changed as DeveloperError).code, 'leyyo.migrate.changed-checksum');
+  });
+
+  test('[migrate-t33] a seed step runs in the seed scope, a migration and the code around a run do not', async () => {
+    const store = new FakeStore();
+    const target = new FakeTarget('velo', 'main', store);
+    const seen: unknown[] = [];
+    const probe = (version: number, kind: 'seed' | 'migration'): MigrateStep<FakeStore> => ({
+      ...step(version),
+      kind,
+      run: async () => {
+        // Across an await too: the scope follows the async context of the step.
+        await Promise.resolve();
+        seen.push([kind, seedScope.isActive, seedScope.step?.version]);
+      },
+    });
+    await migrateEngine.run(target, 'migration', [probe(1, 'migration')]);
+    await migrateEngine.run(target, 'seed', [probe(1, 'seed'), probe(2, 'seed')]);
+    testMatch.same(seen, [
+      ['migration', false, undefined],
+      ['seed', true, 1],
+      ['seed', true, 2],
+    ]);
+    testMatch.like(seedScope.step, undefined);
+    assert.equal(seedScope.isActive, false);
+    // Other packages read it by its shape from globalThis (`@leyyo/entity`).
+    const shared = Reflect.get(globalThis, Symbol.for('@leyyo/migrate/seed-scope')) as {
+      readonly isActive: boolean;
+    };
+    assert.equal(shared, seedScope);
+    let inside: boolean | undefined;
+    await migrateEngine.run(target, 'seed', [
+      {
+        ...step(3),
+        kind: 'seed',
+        run: () => {
+          inside = shared.isActive;
+          return Promise.resolve();
+        },
+      },
+    ]);
+    assert.equal(inside, true);
+  });
+
+  test('[migrate-t34] the seed scope ends with a failing seed step', async () => {
+    const target = new FakeTarget('velo', 'main', new FakeStore());
+    vi.spyOn(
+      Logger.prototype as unknown as Record<'error', unknown>,
+      'error',
+      'get',
+    ).mockReturnValue(vi.fn());
+    await assert.rejects(
+      migrateEngine.run(target, 'seed', [
+        { ...step(1), kind: 'seed', run: () => Promise.reject(new SyntaxError('broken seed')) },
+      ]),
+      SyntaxError,
+    );
+    assert.equal(seedScope.isActive, false);
   });
 
   test('[migrate-t32] --dry-run of a task is no connection: the runner lists the pending steps of each', async () => {

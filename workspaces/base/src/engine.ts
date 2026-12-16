@@ -10,6 +10,8 @@ import type {
   MigrateTarget,
 } from './types.ts';
 
+import { seedScope } from './seed-scope.ts';
+
 const log = logger.named('leyyo.migrate.MigrateEngine');
 
 /**
@@ -137,7 +139,19 @@ class MigrateEngineImpl implements MigrateEngine {
         }
         let durationMs: number;
         try {
-          durationMs = await session.apply(step);
+          // The code of a seed runs in the seed scope: a repository then takes the ids it gives,
+          // reserved ones included (util-195).
+          durationMs = await seedScope.run(
+            kind,
+            {
+              area: target.area,
+              tech: target.tech,
+              connection: target.name,
+              version: step.version,
+              name: step.name,
+            },
+            () => session.apply(step),
+          );
         } catch (e) {
           // The error of the database names no step; this line does (nvl-t669). The error itself
           // goes on as it is, so its class still decides the answer.
