@@ -101,3 +101,32 @@ data source the steps change. The seven lease records each judged their time by 
 clock and had no fence.
 
 **migrate-u26** migrate-t22, migrate-t23, migrate-t24, migrate-t25
+
+## A pod of an older image says its schema is ahead (2026-12-18)
+
+**Situation.** Velo deploys version 14 with a migration job (`leyyo migrate`) that adds step 9 to
+its PostgreSQL history; a rollback, or a canary still on version 13, starts pods whose code knows
+steps 1 to 8 only. They run no migrations at start, so nothing ran the check that would have said
+`An applied step no longer exists`, and the pods served on a schema their code was not written for.
+
+**In NestJS.** TypeORM and Prisma compare the history only when the migrations run; a pod that
+does not run them starts without a word about a schema ahead of it.
+
+**What Leyyo offers.** Where the migrations do not run at start, the area's host reads the history
+without the lock at bootstrap (`MigrateTarget.applied()`, `migrateRunner.check(area, 'migration')`)
+and logs `The history has steps the code does not`, with the versions and the code's latest
+version. It never takes the lock, never creates the history and never stops the start: a history
+it cannot read is logged at `debug`.
+
+**What it brings.**
+
+- Every process says when its schema is ahead of its code, not only the one that migrates.
+- One read of the history per connection with steps at start; no lock, so the pods of a deploy
+  do not wait for each other.
+
+**Why it is shaped this way.** Taking the lock at every pod start would make every pod wait for a
+running migration and cost a lock round trip per start; the history only has to be read. A
+warning, not a failure: the older code may still work on the newer schema (an added column), and
+only the developer can tell.
+
+**migrate-u42** migrate-t39, migrate-t40, sql-t414, sql-t415, document-t274

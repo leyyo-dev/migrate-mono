@@ -86,6 +86,16 @@ Server (`GO`) and Oracle (`/`).
   (`SYSTEM_USER = uuidTool.reserved(1)`) included, and refuse a reserved one everywhere else.
 - **Start.** Each area has its own `*_MIGRATE_ON_START` and `*_SEED_ON_START`; the seed hosts take
   `migrateHooks.seedHook(...)`, so they run after every other bootstrap hook but each other.
+- **A schema ahead of the code.** Where the migrations do not run at start (`*_MIGRATE_ON_START`
+  off, and not a task), the area's host calls `migrateRunner.check(area, 'migration')` at
+  bootstrap: each connection with steps reads its history without the lock
+  (`MigrateTarget.applied()`, which never creates it), and a step the history has and the code
+  does not is logged as the warning `The history has steps the code does not` (with `versions`
+  and the code's `latest`), so a pod of an older image says its schema is ahead of it
+  (migrate-t39, migrate-t40). A history that cannot be read (not created yet, the store not
+  reachable) is logged at `debug` and skipped; a target without `applied()` is not checked.
+  `migrateEngine.check(target, kind, steps)` does it for one target and returns what it found
+  (`MigrateCheck.unknown`).
 
 ## Where the steps come from
 
@@ -147,7 +157,9 @@ The books of `createStepBooks` register their `$testReset` with `testResets` of 
 define the same versions (migrate-t30).
 
 A target (`MigrateTarget`) holds the lock of its source while the engine works, reads the history
-and applies a step (in a transaction where the store has one). A store without a lock of its own
+and applies a step (in a transaction where the store has one). Its optional `applied()` reads the
+history without the lock and without creating it (an empty list while it is missing), for the
+check at bootstrap; an area that leaves it out is not checked. A store without a lock of its own
 uses `migrateLock.hold(work, { connection })` on `@leyyo/lock`: the lock `migrate:<connection>` in
 the lock store the application attaches (`LockRecords.create().configure({ store: 'main' }).attach()` of
 `@leyyo/lock-records`, or `@leyyo/lock-cache` on Redis), judged by that store's clock, renewed every

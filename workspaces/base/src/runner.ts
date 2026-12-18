@@ -1,12 +1,15 @@
-import { deployment, tasks, type Environment } from '@leyyo/core';
+import { deployment, logger, tasks, type Environment } from '@leyyo/core';
 import { migrateEngine } from './engine.ts';
 import type {
   MigrateArea,
+  MigrateCheck,
   MigrateConnection,
   MigrateKind,
   MigrateReport,
   MigrateStep,
 } from './types.ts';
+
+const log = logger.named('leyyo.migrate.MigrateRunner');
 
 /** The argument of a task that lists the pending steps and applies nothing. */
 const DRY_RUN = '--dry-run';
@@ -31,6 +34,20 @@ export interface MigrateRunner {
     kind: MigrateKind,
     args?: readonly string[],
   ): Promise<readonly MigrateReport[]>;
+  /**
+   * Checks the steps of a kind against the history of every attached connection that has steps,
+   * without the lock (`migrateEngine.check`): a step of the history the code lacks is logged as a
+   * warning. For the bootstrap of a process where the migrations do not run, so a process of an
+   * older version says its schema is ahead of it. Never fails for the history: a history that
+   * cannot be read (missing, the store not reachable) is logged at `debug` and skipped, as is a
+   * target that cannot read it without the lock.
+   * @throws {DeveloperError} `leyyo.migrate.duplicate-version`, `leyyo.migrate.invalid-file`
+   * and the developer errors of the area, for the steps of the code and the targets.
+   */
+  check<D, C extends MigrateConnection>(
+    area: MigrateArea<D, C>,
+    kind: MigrateKind,
+  ): Promise<readonly MigrateCheck[]>;
   /**
    * Defines the tasks of an area: `<area>.migrate` and `<area>.seed` (`leyyo run sql.migrate`,
    * `leyyo migrate`), which run after the bootstrap stage, with every connection open and the
@@ -64,6 +81,37 @@ class MigrateRunnerImpl implements MigrateRunner {
       reports.push(await migrateEngine.run(area.target(connection), kind, steps, { isDryRun }));
     }
     return reports;
+  }
+
+  async check<D, C extends MigrateConnection>(
+    area: MigrateArea<D, C>,
+    kind: MigrateKind,
+  ): Promise<readonly MigrateCheck[]> {
+    const environment = kind === 'seed' ? deployment.environment : undefined;
+    const checks: MigrateCheck[] = [];
+    for (const connection of area.connections()) {
+      const steps = this._stepsOf(area, kind, connection, environment);
+      if (steps.length === 0) {
+        continue;
+      }
+      const target = area.target(connection);
+      try {
+        const found = await migrateEngine.check(target, kind, steps);
+        if (found !== undefined) {
+          checks.push(found);
+        }
+      } catch (e) {
+        // A history not created yet (the migrations run elsewhere, after this pod started) is
+        // nothing to warn about, and a store that cannot be reached fails its own calls.
+        log.debug('The history could not be read', e, {
+          area: area.area,
+          tech: connection.tech,
+          connection: connection.name,
+          kind,
+        });
+      }
+    }
+    return checks;
   }
 
   defineTasks<D, C extends MigrateConnection>(area: MigrateArea<D, C>): void {

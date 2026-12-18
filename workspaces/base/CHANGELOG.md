@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.30 (2026-12-18)
+
+migrate: warn at start when the history has steps the code does not (migrate-29)
+
 ## 2.0.29 (2026-12-16)
 
 Splitter: Firebird PSQL modules and isql SET TERM

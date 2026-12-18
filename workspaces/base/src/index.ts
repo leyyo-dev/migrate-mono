@@ -21,6 +21,7 @@ export { createStepBooks } from './step-books.ts';
 export type {
   MigrateApplied,
   MigrateArea,
+  MigrateCheck,
   MigrateConnection,
   MigrateHistoryRow,
   MigrateKind,

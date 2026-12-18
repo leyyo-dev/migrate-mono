@@ -90,6 +90,12 @@ export interface MigrateTarget<D> {
    * applied and recorded.
    */
   locked<T>(work: (session: MigrateSession<D>) => Promise<T>): Promise<T>;
+  /**
+   * The steps in the history, of every kind, read without the lock and without creating the
+   * history: an empty list while it does not exist. A process that runs no migrations checks its
+   * steps against it at bootstrap (`migrateRunner.check`); a target without it is not checked.
+   */
+  applied?(): Promise<readonly MigrateHistoryRow[]>;
 }
 
 /** A step the run applied. */
@@ -130,6 +136,22 @@ export interface MigrateReport {
   readonly applied: readonly MigrateApplied[];
   /** Of a dry run only: the steps the history lacks, in order; `applied` is then empty. */
   readonly pending?: readonly MigratePending[];
+}
+
+/** What a check found on one connection: the steps of the history the code does not have. */
+export interface MigrateCheck {
+  /** The area (`sql`, `document`). */
+  readonly area: string;
+  /** The connection (`main`). */
+  readonly connection: string;
+  /** Its type (`postgres`). */
+  readonly tech: string;
+  readonly kind: MigrateKind;
+  /**
+   * The steps of the history that are not among the steps of the code, in order: applied by a
+   * newer version of the application, or removed from the code; empty when there are none.
+   */
+  readonly unknown: readonly MigrateHistoryRow[];
 }
 
 /** A connection of an area, as the engine selects it. */

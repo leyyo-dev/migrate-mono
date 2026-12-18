@@ -37,6 +37,7 @@ import {
 class FakeStore {
   readonly history: MigrateHistoryRow[] = [];
   readonly done: string[] = [];
+  isUnreadable = false;
 }
 
 /** A connection of a made-up area over a fake store, with a lock of one process. */
@@ -68,6 +69,14 @@ class FakeTarget implements MigrateTarget<FakeStore> {
         return 1;
       },
     });
+  }
+
+  /** The history without the lock; fails while `isUnreadable` is set. */
+  applied(): Promise<readonly MigrateHistoryRow[]> {
+    if (this.store.isUnreadable) {
+      return Promise.reject(new TypeError('relation "leyyo_migrations" does not exist'));
+    }
+    return Promise.resolve([...this.store.history]);
   }
 }
 
@@ -275,6 +284,68 @@ describe('the engine', () => {
     );
     await migrateEngine.run(target, 'migration', []);
     assert.equal(warn.mock.calls[0]?.[0], 'An applied step no longer exists');
+  });
+
+  test('[migrate-t39] a check without the lock warns of the steps the history has and the code does not', async () => {
+    const store = new FakeStore();
+    const target = new FakeTarget('velo', 'main', store);
+    await migrateEngine.run(target, 'migration', [step(1), step(2), step(3)]);
+    await migrateEngine.run(target, 'seed', [{ ...step(5), kind: 'seed' }]);
+    const warn = vi.fn();
+    vi.spyOn(Logger.prototype as unknown as Record<'warn', unknown>, 'warn', 'get').mockReturnValue(
+      warn,
+    );
+    // A process of an older version knows steps 1 and 2 only; the seed is of another kind.
+    const older = await migrateEngine.check(target, 'migration', [step(1), step(2)]);
+    testMatch.same(
+      older?.unknown.map((r) => [r.version, r.name]),
+      [[3, 'step-3']],
+    );
+    assert.equal(older?.area, 'test');
+    assert.equal(warn.mock.calls[0]?.[0], 'The history has steps the code does not');
+    testMatch.like(warn.mock.calls[0][1], { connection: 'main', versions: [3], latest: 2 });
+    warn.mockClear();
+    const current = await migrateEngine.check(target, 'migration', [step(1), step(2), step(3)]);
+    testMatch.same(current?.unknown, []);
+    assert.equal(warn.mock.calls.length, 0);
+    // Nothing was applied, and the check takes no lock.
+    testMatch.same(store.done, ['1', '2', '3', '5']);
+    const lockOnly: MigrateTarget<FakeStore> = {
+      area: 'test',
+      tech: 'velo',
+      name: 'main',
+      locked: (work) => target.locked(work),
+    };
+    assert.equal(await migrateEngine.check(lockOnly, 'migration', [step(1)]), undefined);
+  });
+
+  test('[migrate-t40] the runner checks the connections with steps; a history it cannot read is skipped', async () => {
+    const main = attach('velo');
+    const other = attach('velo', 'other');
+    attach('velo', 'empty');
+    write('migrations/velo/main/V001__from_file.txt', 'bikes');
+    write('migrations/velo/other/V001__from_file.txt', 'bikes');
+    main.history.push({ kind: 'migration', version: 2, name: 'newer', checksum: null });
+    other.isUnreadable = true;
+    const debug = vi.fn();
+    vi.spyOn(
+      Logger.prototype as unknown as Record<'debug', unknown>,
+      'debug',
+      'get',
+    ).mockReturnValue(debug);
+    const warn = vi.fn();
+    vi.spyOn(Logger.prototype as unknown as Record<'warn', unknown>, 'warn', 'get').mockReturnValue(
+      warn,
+    );
+    const checks = await migrateRunner.check(area, 'migration');
+    testMatch.same(
+      checks.map((c) => [c.connection, c.unknown.map((r) => r.version)]),
+      [['main', [2]]],
+    );
+    assert.equal(warn.mock.calls[0]?.[0], 'The history has steps the code does not');
+    assert.equal(debug.mock.calls[0]?.[0], 'The history could not be read');
+    testMatch.like(debug.mock.calls[0][2], { connection: 'other' });
+    testMatch.same(main.done, []);
   });
 
   test('[migrate-t28] a failing step is logged with its version, name and file, and its error goes on', async () => {

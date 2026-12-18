@@ -1,6 +1,7 @@
 import { DeveloperError, logger } from '@leyyo/core';
 import type {
   MigrateApplied,
+  MigrateCheck,
   MigrateConnection,
   MigrateKind,
   MigratePending,
@@ -42,6 +43,19 @@ export interface MigrateEngine {
     steps: readonly MigrateStep<D>[],
     options?: MigrateRunOptions,
   ): Promise<MigrateReport>;
+  /**
+   * Reads the history without the lock (`MigrateTarget.applied`) and logs a warning when it has
+   * steps of the kind that `steps` lacks: a process of an older version of the application, whose
+   * schema is ahead of its code, says so where the migrations do not run (nvl-t675).
+   * @returns What it found; `undefined` for a target that cannot read its history without the
+   * lock.
+   * @throws {BaseError} the error of the read.
+   */
+  check<D>(
+    target: MigrateTarget<D>,
+    kind: MigrateKind,
+    steps: readonly MigrateStep<D>[],
+  ): Promise<MigrateCheck | undefined>;
   /**
    * The sources a task names with its arguments, `--<tech> [name]` repeated: the source `name`
    * (`main` without it) of type `tech`; without arguments, `undefined` (every source with steps).
@@ -175,6 +189,31 @@ class MigrateEngineImpl implements MigrateEngine {
       applied,
       ...(options.isDryRun === true ? { pending } : {}),
     };
+  }
+
+  async check<D>(
+    target: MigrateTarget<D>,
+    kind: MigrateKind,
+    steps: readonly MigrateStep<D>[],
+  ): Promise<MigrateCheck | undefined> {
+    if (target.applied === undefined) {
+      return undefined;
+    }
+    const versions = new Set(steps.map((s) => s.version));
+    const unknown = (await target.applied())
+      .filter((r) => r.kind === kind && !versions.has(r.version))
+      .sort((a, b) => a.version - b.version);
+    if (unknown.length > 0) {
+      log.warn('The history has steps the code does not', {
+        area: target.area,
+        tech: target.tech,
+        connection: target.name,
+        kind,
+        versions: unknown.map((r) => r.version),
+        latest: Math.max(0, ...versions),
+      });
+    }
+    return { area: target.area, connection: target.name, tech: target.tech, kind, unknown };
   }
 
   select<T extends MigrateConnection>(
