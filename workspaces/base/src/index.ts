@@ -16,6 +16,7 @@ export {
 export { migrateRunner, type MigrateRunner } from './runner.ts';
 export { seedScope, type SeedScope, type SeedStepInfo } from './seed-scope.ts';
 export { sqlSplitter, type SqlSplitter } from './sql-splitter.ts';
+export { createStartRuns, type StartRuns, type StartRunsOptions } from './start-runs.ts';
 export { assetStepSource, type StepSource, type StepSourceFile } from './step-source.ts';
 export { createStepBooks } from './step-books.ts';
 export type {

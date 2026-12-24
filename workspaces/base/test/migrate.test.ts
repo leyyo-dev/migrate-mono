@@ -18,6 +18,7 @@ import {
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   assetStepSource,
+  createStartRuns,
   createStepBooks,
   migrateEngine,
   migrateHooks,
@@ -639,7 +640,7 @@ describe('the source of the steps', () => {
 });
 
 describe('hooks', () => {
-  test('[migrate-t15] the seed hosts of the areas run after every other bootstrap hook, not after each other', () => {
+  test('[migrate-t15] the seed hosts of the areas run after every other bootstrap hook, not after each other; a source attached after a pass of the start gets its steps in the next', async () => {
     @Injectable()
     class VeloCatalogOpener {
       @OnBootstrap()
@@ -668,6 +669,85 @@ describe('hooks', () => {
     assert.equal(after.includes(SqlSeedHost), false);
     assert.equal(after.includes(DocumentSeedHost), false);
     assert.equal(document.timeoutMs, 2000);
+
+    // What runs at start, source by source (`createStartRuns`, record-39): one attached after a
+    // pass gets its steps in the next, its migrations before its seeds.
+    const observers = new Set<(c: (typeof connections)[number]) => void>();
+    const warnings: [string, Record<string, unknown>][] = [];
+    const settings = { isMigrating: true, isSeeding: true };
+    const runs = createStartRuns({
+      area,
+      label: 'test store',
+      watch: { observe: (listener) => observers.add(listener) },
+      migrate: () => ({ onStart: settings.isMigrating, shouldCheck: true }),
+      seed: () => ({ onStart: settings.isSeeding }),
+      warn: (message, params) => warnings.push([message, params]),
+    });
+    const attachLate = (name: string): FakeStore => {
+      const store = attach('velo', name);
+      observers.forEach((o) => {
+        connections.slice(-1).forEach(o);
+      });
+      return store;
+    };
+    for (const name of ['main', 'boot', 'ready', 'runtime']) {
+      const note = (text: string) => (store: FakeStore) => {
+        store.done.push(text);
+        return Promise.resolve();
+      };
+      books.migrations.define({ connection: name, version: 1, name: 'm', up: note('migrated') });
+      books.seeds.define({
+        connection: name,
+        environments: ['test'],
+        version: 1,
+        name: 's',
+        run: note('seeded'),
+      });
+    }
+    const main = attach('velo');
+    const run = vi.spyOn(migrateRunner, 'run');
+    await runs.migrate();
+    const boot = attachLate('boot');
+    testMatch.same([main.done, boot.done], [['migrated'], []]);
+    await runs.seed();
+    testMatch.same(
+      [main.done, boot.done],
+      [
+        ['migrated', 'seeded'],
+        ['migrated', 'seeded'],
+      ],
+    );
+    const ready = attachLate('ready');
+    await runs.finish();
+    testMatch.same(ready.done, ['migrated', 'seeded']);
+    assert.equal(warnings.length, 0);
+    const runtime = attachLate('runtime');
+    testMatch.same(runtime.done, []);
+    assert.equal(warnings.length, 1);
+    testMatch.like(warnings[0]?.[1], { connection: 'runtime', skipped: ['migrations', 'seeds'] });
+    // Without a late source the later passes run nothing.
+    connections.length = 1;
+    run.mockClear();
+    await runs.migrate();
+    await runs.seed();
+    assert.equal(run.mock.calls.length, 2);
+    await runs.finish();
+    assert.equal(run.mock.calls.length, 2);
+    // Nothing runs at start: nothing is skipped, so nothing is said.
+    settings.isMigrating = false;
+    settings.isSeeding = false;
+    attachLate('quiet');
+    assert.equal(warnings.length, 1);
+    // A task does its own work.
+    connections.length = 0;
+    settings.isMigrating = true;
+    const task = attach('velo');
+    vi.spyOn(tasks, 'isTask', 'get').mockReturnValue(true);
+    await runs.migrate();
+    await runs.seed();
+    await runs.finish();
+    testMatch.same(task.done, []);
+    assert.ok(testResets.names.includes('leyyo.migrate.test.start-runs'));
   });
 });
 

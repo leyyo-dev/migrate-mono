@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.31 (2026-12-24)
+
+createStartRuns: the late pass of a migrate host, for sources attached after it in the bootstrap (record-39)
+
 ## 2.0.30 (2026-12-18)
 
 migrate: warn at start when the history has steps the code does not (migrate-29)
