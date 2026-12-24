@@ -1,8 +1,8 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { DeveloperError } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { type DeveloperError, errorTexts } from '@leyyo/core';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { locks } from '@leyyo/lock';
 import { fakeLockClock } from '@leyyo/lock-testing';
 import { migrateLock, MigrateLeaseLostError, MigrateLockTimeoutError } from '@leyyo/migrate';
@@ -113,5 +113,47 @@ describe('the lock of the migrations on @leyyo/lock', () => {
       { connection: 'velo/main' },
     );
     assert.equal(ran, true);
+  });
+
+  test('[migrate-t46] a lock held too long answers a caller with the wait but no data source, while the service reads it', async () => {
+    locks.attachMemory();
+    let free = (): void => undefined;
+    const holder = migrateLock.hold(
+      () =>
+        new Promise<void>((resolve) => {
+          free = resolve;
+        }),
+      { connection: 'velo/main' },
+    );
+    await sleep(10);
+    const error = await testTool.rejectionOf(
+      migrateLock.hold(() => Promise.resolve(), { connection: 'velo/main', waitMs: 0 }),
+    );
+    free();
+    await holder;
+    assert.ok(error instanceof MigrateLockTimeoutError);
+    testMatch.like(error.params, { connection: 'velo/main', waitMs: 0 });
+    assert.ok(error.message.includes('velo/main'));
+    const json = error.toPublicJSON();
+    assert.deepEqual(json.params, { waitMs: 0 });
+    assert.equal(
+      json.message,
+      'The migrations were locked by another process for longer than 0 ms',
+    );
+    assert.equal(errorTexts.localize(error), json.message);
+  });
+
+  test('[migrate-t47] every error class of the package keeps the data source and the driver out of an answer', () => {
+    const params = { connection: 'velo/main', driver: 'memory', waitMs: 5 };
+    for (const cls of [MigrateLeaseLostError, MigrateLockTimeoutError]) {
+      const error = new cls(params);
+      assert.deepEqual(error.toPublicJSON().params, { waitMs: 5 }, cls.name);
+      assert.ok(!error.toPublicJSON().message.includes('velo/main'), cls.name);
+      assert.equal(error.params['connection'], 'velo/main', cls.name);
+    }
+    assert.equal(
+      new MigrateLeaseLostError(params).toPublicJSON().message,
+      'The lease of the migrations was lost',
+    );
   });
 });

@@ -1,6 +1,6 @@
 {
   "leyyo.migrate.error": {
-    "MigrateLeaseLostError": "The lease of the migrations of {{connection}} was lost",
-    "MigrateLockTimeoutError": "The migrations of {{connection}} were locked by another process for longer than {{waitMs}} ms"
+    "MigrateLeaseLostError": "The lease of the {{connection}} migrations was lost",
+    "MigrateLockTimeoutError": "The {{connection}} migrations were locked by another process for longer than {{waitMs}} ms"
   }
 }
