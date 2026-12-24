@@ -6,13 +6,16 @@ import { dirname, join } from 'node:path';
 import {
   BundledAssetSource,
   config,
+  connections as connectionPool,
   Injectable,
   Logger,
   nodeAssetSource,
   OnBootstrap,
   packageAssets,
+  ServiceUnavailableError,
   tasks,
   testResets,
+  type Connection,
   type DeveloperError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -748,6 +751,91 @@ describe('hooks', () => {
     await runs.finish();
     testMatch.same(task.done, []);
     assert.ok(testResets.names.includes('leyyo.migrate.test.start-runs'));
+  });
+
+  test('[migrate-t44] an optional source that is down at start stops nothing: the others get their steps, its own run on its return, migrations before seeds, once; a required one that is down stops the start, as a failing step of an optional one that is up does', async () => {
+    vi.useFakeTimers();
+    const down = new Set<string>(['reports']);
+    connectionPool.markOptional('test', 'reports');
+    const ran: string[] = [];
+    const register = (name: string): Connection =>
+      connectionPool.register({
+        area: 'test',
+        name,
+        open: () =>
+          down.has(name)
+            ? Promise.reject(new ServiceUnavailableError({ connection: name }))
+            : Promise.resolve(),
+        probe: () => Promise.resolve(),
+        unavailable: () => new ServiceUnavailableError({ connection: name }),
+      });
+    const step = (name: string, text: string) => async (): Promise<void> => {
+      await connectionPool.find('test', name)?.ensureOpen();
+      ran.push(`${name} ${text}`);
+    };
+    for (const name of ['reports', 'main']) {
+      attach('velo', name);
+      register(name);
+      books.migrations.define({
+        connection: name,
+        version: 1,
+        name: 'm',
+        up: step(name, 'migrated'),
+      });
+      books.seeds.define({
+        connection: name,
+        environments: ['test'],
+        version: 1,
+        name: 's',
+        run: step(name, 'seeded'),
+      });
+    }
+    const runs = createStartRuns({
+      area,
+      label: 'test store',
+      watch: { observe: () => undefined },
+      migrate: () => ({ onStart: true, shouldCheck: true }),
+      seed: () => ({ onStart: true }),
+      warn: () => undefined,
+    });
+    try {
+      await runs.migrate();
+      await runs.seed();
+      await runs.finish();
+      testMatch.same(ran, ['main migrated', 'main seeded']);
+      down.clear();
+      await vi.advanceTimersByTimeAsync(5000);
+      testMatch.same(ran, ['main migrated', 'main seeded', 'reports migrated', 'reports seeded']);
+      // Done once: a later return runs nothing again.
+      const reports = connectionPool.find('test', 'reports');
+      reports?.report(new ServiceUnavailableError({ connection: 'reports' }));
+      reports?.report();
+      await vi.advanceTimersByTimeAsync(5000);
+      assert.equal(ran.length, 4);
+
+      // An optional one that is up, with a step that fails, and a required one that is down.
+      books.migrations.define({
+        connection: 'reports',
+        version: 2,
+        name: 'broken',
+        up: () => Promise.reject(new TypeError('broken')),
+      });
+      await assert.rejects(runs.migrate(), (e) => String(e).includes('broken'));
+      down.add('billing');
+      attach('velo', 'billing');
+      connections.splice(0, connections.length - 1);
+      register('billing');
+      books.migrations.define({
+        connection: 'billing',
+        version: 1,
+        name: 'm',
+        up: step('billing', 'migrated'),
+      });
+      await assert.rejects(runs.migrate(), ServiceUnavailableError);
+    } finally {
+      vi.useRealTimers();
+      connectionPool.$testReset();
+    }
   });
 });
 

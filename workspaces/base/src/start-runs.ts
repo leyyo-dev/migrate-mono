@@ -1,8 +1,19 @@
-import { logger, tasks, testResets, type ErrorParams } from '@leyyo/core';
+import {
+  connections,
+  DeveloperError,
+  logger,
+  tasks,
+  testResets,
+  type Connection,
+  type ErrorParams,
+} from '@leyyo/core';
 import { migrateRunner } from './runner.ts';
-import type { MigrateArea, MigrateConnection } from './types.ts';
+import type { MigrateArea, MigrateConnection, MigrateKind } from './types.ts';
 
 const log = logger.named('leyyo.migrate.StartRuns');
+
+/** The order the steps of a source that was down run in on its return. */
+const KIND_ORDER: readonly MigrateKind[] = ['migration', 'seed'];
 
 /** What the steps of the start of an area need from it: `createStartRuns` takes it. */
 export interface StartRunsOptions<D, C extends MigrateConnection> {
@@ -34,6 +45,10 @@ export interface StartRunsOptions<D, C extends MigrateConnection> {
  * sources had theirs, so a source attached after a pass (inside a later bootstrap hook, or a ready
  * hook) gets them in the next one, its migrations always before its seeds. The hosts of an area
  * call it from their hooks; nothing runs in a task (`leyyo run`), which does its own work.
+ *
+ * An optional source (`.optional()`, `isRequired` of its `connections` entry) that is down never
+ * stops the start: it is logged, and its steps run when it is back (`Connection.onRestore` of
+ * `@leyyo/core`), the migrations before the seeds, retried with backoff until they succeed.
  */
 export interface StartRuns {
   /**
@@ -64,13 +79,22 @@ class StartRunsImpl<D, C extends MigrateConnection> implements StartRuns {
   private readonly _migrated = new Set<C>();
   /** The sources whose seeds ran in this start. */
   private readonly _seeded = new Set<C>();
+  /** The sources that wait for their return, with the kinds of steps still to run. */
+  private readonly _waiting = new Map<
+    C,
+    { readonly kinds: Set<MigrateKind>; readonly off: () => void }
+  >();
   /** Whether the last pass of the start ran: nothing runs by itself from then on. */
   private _isFinished = false;
 
   constructor(private readonly _options: StartRunsOptions<D, C>) {}
 
-  /** Forgets which sources had their steps, and that a start ended. */
+  /** Forgets which sources had their steps or wait for their return, and that a start ended. */
   reset(): void {
+    this._waiting.forEach((w) => {
+      w.off();
+    });
+    this._waiting.clear();
     this._migrated.clear();
     this._seeded.clear();
     this._isFinished = false;
@@ -100,7 +124,7 @@ class StartRunsImpl<D, C extends MigrateConnection> implements StartRuns {
     }
     const list = this._without(this._seeded);
     if (list.length > 0) {
-      await migrateRunner.run(this._areaOf(list), 'seed');
+      await this._run(list, 'seed');
       list.forEach((c) => this._seeded.add(c));
     }
   }
@@ -118,11 +142,65 @@ class StartRunsImpl<D, C extends MigrateConnection> implements StartRuns {
     }
     const settings = this._options.migrate();
     if (settings.onStart) {
-      await migrateRunner.run(this._areaOf(list), 'migration');
+      await this._run(list, 'migration');
     } else if (settings.shouldCheck) {
       await migrateRunner.check(this._areaOf(list), 'migration');
     }
     list.forEach((c) => this._migrated.add(c));
+  }
+
+  /**
+   * Runs the steps of a kind: in one run without optional sources, else source by source, so one
+   * that is down keeps nothing from the others.
+   * @throws {BaseError} the error of a required source or of a failing step, which stops the start.
+   */
+  private async _run(list: readonly C[], kind: MigrateKind): Promise<void> {
+    if (!list.some((c) => this._optionalOf(c) !== undefined)) {
+      await migrateRunner.run(this._areaOf(list), kind);
+      return;
+    }
+    for (const source of list) {
+      const waiting = this._waiting.get(source);
+      if (waiting !== undefined) {
+        // Down still: the steps of this kind run on its return, after the ones before them.
+        waiting.kinds.add(kind);
+        continue;
+      }
+      try {
+        await migrateRunner.run(this._areaOf([source]), kind);
+      } catch (e) {
+        const connection = this._optionalOf(source);
+        if (connection === undefined || connection.isUp || e instanceof DeveloperError) {
+          throw e;
+        }
+        this._wait(source, connection, kind, e);
+      }
+    }
+  }
+
+  /** Leaves the steps of an optional source that is down to its return. */
+  private _wait(source: C, connection: Connection, kind: MigrateKind, e: unknown): void {
+    const fields = { area: this._options.area.area, connection: source.name, driver: source.tech };
+    log.warn('An optional source is down; its steps run when it is back', e, { ...fields, kind });
+    const kinds = new Set<MigrateKind>([kind]);
+    const off = connection.onRestore(async () => {
+      for (const next of KIND_ORDER) {
+        if (kinds.has(next)) {
+          await migrateRunner.run(this._areaOf([source]), next);
+          kinds.delete(next);
+        }
+      }
+      off();
+      this._waiting.delete(source);
+      log.info('The steps of a source ran on its return', fields);
+    });
+    this._waiting.set(source, { kinds, off });
+  }
+
+  /** The connection of an optional source; `undefined` for a required or an unknown one. */
+  private _optionalOf(source: C): Connection | undefined {
+    const connection = connections.find(this._options.area.area, source.name);
+    return connection?.isRequired === false ? connection : undefined;
   }
 
   /** The attached sources that are not in `done`. */

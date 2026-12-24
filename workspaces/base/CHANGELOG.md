@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.32 (2026-12-24)
+
+createStartRuns: an optional source that is down at start stops nothing, its steps run on its return (record-39)
+
 ## 2.0.31 (2026-12-24)
 
 createStartRuns: the late pass of a migrate host, for sources attached after it in the bootstrap (record-39)
