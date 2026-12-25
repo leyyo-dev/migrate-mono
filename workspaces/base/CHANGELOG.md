@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.34 (2026-12-25)
+
+migrate: a version applied under another name is warned about
+
 ## 2.0.32 (2026-12-24)
 
 createStartRuns: an optional source that is down at start stops nothing, its steps run on its return (record-39)

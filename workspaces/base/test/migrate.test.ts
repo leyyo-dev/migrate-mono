@@ -290,6 +290,24 @@ describe('the engine', () => {
     assert.equal(warn.mock.calls[0]?.[0], 'An applied step no longer exists');
   });
 
+  test('[migrate-t48] a step whose version was applied under another name is not run, with a warning', async () => {
+    const store = new FakeStore();
+    const target = new FakeTarget('velo', 'main', store);
+    await migrateEngine.run(target, 'migration', [step(1)]);
+    const warn = vi.fn();
+    vi.spyOn(Logger.prototype as unknown as Record<'warn', unknown>, 'warn', 'get').mockReturnValue(
+      warn,
+    );
+    await migrateEngine.run(target, 'migration', [step(1)]);
+    assert.equal(warn.mock.calls.length, 0);
+    await migrateEngine.run(target, 'migration', [{ ...step(1), name: 'of another branch' }]);
+    assert.equal(
+      warn.mock.calls[0]?.[0],
+      'A step is not run: its version was applied under another name',
+    );
+    assert.equal(store.history.length, 1);
+  });
+
   test('[migrate-t39] a check without the lock warns of the steps the history has and the code does not', async () => {
     const store = new FakeStore();
     const target = new FakeTarget('velo', 'main', store);
@@ -522,7 +540,7 @@ describe('an area', () => {
       },
     });
     migrateRunner.defineTasks(area);
-    await tasks.find('test.migrate')?.run(['--velo']);
+    await tasks.find('test.migrate')?.run(['--velo'], new AbortController().signal);
     testMatch.same(main.done, ['1']);
     assert.ok(tasks.list().some((t) => t.name === 'test.seed'));
   });

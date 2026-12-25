@@ -138,7 +138,18 @@ class MigrateEngineImpl implements MigrateEngine {
         }
       }
       for (const step of steps) {
-        if (history.has(step.version)) {
+        const earlier = history.get(step.version);
+        if (earlier !== undefined) {
+          if (earlier.name !== step.name) {
+            // Two branches that took the same version, or a step renamed after it ran.
+            log.warn('A step is not run: its version was applied under another name', {
+              ...fields,
+              version: step.version,
+              name: step.name,
+              appliedName: earlier.name,
+              fix: 'If it is another step, give it the next free version; if it was only renamed, nothing is to be done.',
+            });
+          }
           continue;
         }
         if (options.isDryRun === true) {

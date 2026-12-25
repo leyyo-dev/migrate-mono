@@ -64,7 +64,7 @@ Server (`GO`) and Oracle (`/`).
 - **History.** A step applied is never run again (migrate-t6). A file changed after it ran is a developer error
   and nothing runs (`leyyo.migrate.changed-checksum`, SHA-256 of the text as read, a byte order
   mark included, with line ends read as `\n`); a step in the history that no longer exists is a
-  warning.
+  warning, and so is one whose version was applied under another name (it is not run).
 - **Selection.** `--<tech> [name]`, repeated, picks connections (`main` without a name); without
   arguments every attached connection that has steps runs.
 - **Tasks.** `migrateRunner.defineTasks(area)` defines `<area>.migrate` and `<area>.seed`
