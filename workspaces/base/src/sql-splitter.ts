@@ -30,6 +30,15 @@ export interface SqlSplitter {
    * separators.
    */
   split(text: string, tech: string): string[];
+  /**
+   * `statement` with what may hold a value written in it taken out, for a log line: every string
+   * literal becomes `'***'`, the body of a dollar quote `$tag$***$tag$` and every comment empty
+   * (`--`, `/**\/`). Identifiers stay (`"orders"`, `` `orders` ``, `[orders]`), so the statement
+   * can still be recognized; on the databases that read `"..."` as a string (MySQL, TiDB,
+   * BigQuery, Databricks) it is masked too. A migration may hold a password or a personal value
+   * in a literal (`CREATE USER ... PASSWORD '...'`), and a log line leaves the service.
+   */
+  mask(statement: string, tech: string): string;
 }
 
 const PLSQL_UNIT =
@@ -40,6 +49,9 @@ const PSQL_MODULE =
   /^(execute\s+block|(create(\s+or\s+alter)?|recreate|alter)\s+(procedure|function|trigger|package(\s+body)?))\b/i;
 
 /** The databases whose strings take backslash escapes. */
+/** The databases that read `"..."` as a string, not an identifier (by default). */
+const DOUBLE_QUOTED_STRING_TECHS = new Set(['mysql', 'tidb', 'bigquery', 'databricks']);
+
 const BACKSLASH_TECHS = new Set([
   'mysql',
   'tidb',
@@ -169,6 +181,54 @@ class SqlSplitterImpl implements SqlSplitter {
   }
 
   /** The block depth after a word: `BEGIN` and `CASE` open a block, `END` closes one. */
+  mask(statement: string, tech: string): string {
+    const isBackslash = BACKSLASH_TECHS.has(tech);
+    const isDollar = tech !== 'oracle' && tech !== 'firebird';
+    const parts: string[] = [];
+    let index = 0;
+    let from = 0;
+    const replace = (end: number, text: string): void => {
+      parts.push(statement.slice(from, index), text);
+      index = end;
+      from = end;
+    };
+    while (index < statement.length) {
+      const char = statement[index] ?? '';
+      const next = statement[index + 1] ?? '';
+      if (char === '-' && next === '-') {
+        const end = statement.indexOf('\n', index);
+        replace(end < 0 ? statement.length : end, '--');
+        continue;
+      }
+      if (char === '/' && next === '*') {
+        replace(this._skipTo(statement, index + 2, '*/'), '/**/');
+        continue;
+      }
+      if (char === "'" || (char === '"' && DOUBLE_QUOTED_STRING_TECHS.has(tech))) {
+        replace(this._skipQuoted(statement, index, char, isBackslash), `${char}***${char}`);
+        continue;
+      }
+      if (char === '"' || char === '`') {
+        index = this._skipQuoted(statement, index, char, isBackslash);
+        continue;
+      }
+      if (char === '[' && tech === 'mssql') {
+        index = this._skipQuoted(statement, index, ']', false);
+        continue;
+      }
+      if (char === '$' && isDollar) {
+        const tag = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(statement.slice(index));
+        if (tag !== null && !/[A-Za-z0-9_]/.test(statement[index - 1] ?? ' ')) {
+          replace(this._skipTo(statement, index + tag[0].length, tag[0]), `${tag[0]}***${tag[0]}`);
+          continue;
+        }
+      }
+      index += 1;
+    }
+    parts.push(statement.slice(from));
+    return parts.join('');
+  }
+
   private _depthAfter(
     word: string,
     depth: number,

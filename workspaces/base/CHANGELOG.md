@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.35 (2026-12-26)
+
+migrate: sqlSplitter.mask takes literals and comments out of a statement for a log line (nvl-1046, migrate-t49)
+
 ## 2.0.34 (2026-12-25)
 
 migrate: a version applied under another name is warned about

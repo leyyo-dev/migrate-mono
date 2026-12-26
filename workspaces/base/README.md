@@ -53,6 +53,10 @@ the migrations only from a task (one process of a deploy job) and refuses them a
 The SQL areas cut their files with `sqlSplitter.split(text, tech)`: a statement ends at a `;`
 outside quotes, comments, dollar quotes and `BEGIN ... END` blocks, with the separators of SQL
 Server (`GO`) and Oracle (`/`).
+`sqlSplitter.mask(statement, tech)` gives a statement for a log line: every string literal is
+`'***'`, every dollar-quoted body `$tag$***$tag$`, every comment empty, the identifiers stay. A
+migration may hold a password or a personal value in a literal (`CREATE USER ... PASSWORD '...'`),
+and a log line leaves the service (nvl-1046, migrate-t49).
 
 ## What the engine does
 

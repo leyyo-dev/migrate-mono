@@ -883,6 +883,28 @@ describe('statements of a SQL file', () => {
     }
   });
 
+  test('[migrate-t49] mask takes out string literals, dollar-quoted bodies and comments, and keeps identifiers', () => {
+    testMatch.same(
+      sqlSplitter.mask(
+        `CREATE USER "shop" PASSWORD 'it''s secret' -- the old one: hunter2\nVALID UNTIL '2030-01-01' /* x */`,
+        'postgres',
+      ),
+      `CREATE USER "shop" PASSWORD '***' --\nVALID UNTIL '***' /**/`,
+    );
+    testMatch.same(
+      sqlSplitter.mask('DO $body$ BEGIN PERFORM 1; END $body$; SELECT $1, $$x$$', 'postgres'),
+      'DO $body$***$body$; SELECT $1, $$***$$',
+    );
+    testMatch.same(
+      sqlSplitter.mask(`INSERT INTO \`users\` VALUES ("a@b.c", 'p\\'q')`, 'mysql'),
+      `INSERT INTO \`users\` VALUES ("***", '***')`,
+    );
+    testMatch.same(
+      sqlSplitter.mask("SELECT [a'b] FROM t WHERE x = 'y'", 'mssql'),
+      "SELECT [a'b] FROM t WHERE x = '***'",
+    );
+  });
+
   test('[migrate-t17] a line of `/` ends a PL/SQL unit on Oracle and a line of GO a batch on SQL Server', () => {
     const plsql = [
       'CREATE TABLE t (id number);',
