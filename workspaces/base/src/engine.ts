@@ -12,8 +12,9 @@ import type {
 } from './types.ts';
 
 import { seedScope } from './seed-scope.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.migrate.MigrateEngine');
+const log = logger.named(FQN.of('MigrateEngine'));
 
 /**
  * The engine of migrations and seeds, apart from the kind of data source: it merges and orders the

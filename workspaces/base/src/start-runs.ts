@@ -9,8 +9,9 @@ import {
 } from '@leyyo/core';
 import { migrateRunner } from './runner.ts';
 import type { MigrateArea, MigrateConnection, MigrateKind } from './types.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.migrate.StartRuns');
+const log = logger.named(FQN.of('StartRuns'));
 
 /** The order the steps of a source that was down run in on its return. */
 const KIND_ORDER: readonly MigrateKind[] = ['migration', 'seed'];

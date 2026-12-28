@@ -8,8 +8,9 @@ import type {
   MigrateReport,
   MigrateStep,
 } from './types.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.migrate.MigrateRunner');
+const log = logger.named(FQN.of('MigrateRunner'));
 
 /** The argument of a task that lists the pending steps and applies nothing. */
 const DRY_RUN = '--dry-run';

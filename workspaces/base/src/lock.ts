@@ -2,8 +2,9 @@ import { DeveloperError, logger } from '@leyyo/core';
 import { LockHeldError, LockLostError, locks, type Lease } from '@leyyo/lock';
 import { MigrateLeaseLostError } from './errors/migrate-lease-lost.error.ts';
 import { MigrateLockTimeoutError } from './errors/migrate-lock-timeout.error.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.migrate.MigrateLock');
+const log = logger.named(FQN.of('MigrateLock'));
 
 /** How long a lease of the lock lasts; it is renewed every third of it: 60 seconds. */
 export const MIGRATE_LEASE_MS = 60_000;
