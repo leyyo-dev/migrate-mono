@@ -1,7 +1,7 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { type DeveloperError, errorTexts } from '@leyyo/core';
+import { type DeveloperError, errorI18n } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { locks } from '@leyyo/lock';
 import { fakeLockClock } from '@leyyo/lock-testing';
@@ -140,7 +140,7 @@ describe('the lock of the migrations on @leyyo/lock', () => {
       json.message,
       'The migrations were locked by another process for longer than 0 ms',
     );
-    assert.equal(errorTexts.localize(error), json.message);
+    assert.equal(errorI18n.localize(error), json.message);
   });
 
   test('[migrate-t47] every error class of the package keeps the data source and the driver out of an answer', () => {
