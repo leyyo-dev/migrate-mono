@@ -20,6 +20,8 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+_A shared engine for versioned schema migrations and seed data._
+
 🟩 leyyo
 🟩 monorepo
 
